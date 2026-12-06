@@ -1,0 +1,48 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+  volumes: [files:/data, ./fonts:/usr/share/fonts/custom:ro]
+  environment:
+    SECRET_KEY: ${SECRET_KEY:?}
+    BASE_URL: https://${DOMAIN:?}
+    API_DSN: postgresql://vdp_api:${DB_PASSWORD:?}@db/vdp
+    AUTH_DSN: postgresql://vdp_auth:${DB_PASSWORD}@db/vdp
+    WORKER_DSN: postgresql://vdp_worker:${DB_PASSWORD}@db/vdp
+    GMAIL_USER: ${GMAIL_USER:-}
+    GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    command: postgres -c shared_buffers=128MB -c max_connections=30
+    environment:
+      POSTGRES_DB: vdp
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/logins.sh:/docker-entrypoint-initdb.d/02-logins.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "vdp"]
+      interval: 5s
+      retries: 20
+  api:
+    <<: *app
+    mem_limit: 600m
+  worker:
+    <<: *app
+    command: python -m app.worker
+    mem_limit: 1g
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to api:8000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+
+volumes: { pg: {}, files: {}, caddy: {} }

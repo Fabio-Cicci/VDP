@@ -1,0 +1,22 @@
+VDP
+Copyright (c) 2026 Fabio Cicci. Tutti i diritti riservati.
+
+Il codice sorgente è pubblicato su GitHub solo per consultazione. Non è software libero né open source.
+
+Senza autorizzazione scritta del titolare non è consentito:
+- copiare, modificare, unire, pubblicare, distribuire, concedere in sublicenza o vendere il software
+  o sue parti, in forma sorgente o compilata;
+- usarlo per offrire servizi a terzi o creare prodotti derivati.
+
+La consultazione del codice su GitHub resta consentita nei limiti dei Termini di servizio di GitHub.
+L'uso dell'app desktop è regolato dalla licenza d'uso che accompagna la chiave di attivazione.
+
+Componenti di terze parti (font, librerie) restano soggetti alle rispettive licenze:
+i font in fonts-ofl/ sono distribuiti con la SIL Open Font License 1.1 o, per DejaVu, con la licenza
+Bitstream Vera / DejaVu (testi in fonts-ofl/licenses/).
+
+IL SOFTWARE È FORNITO "COSÌ COM'È", SENZA GARANZIE DI ALCUN TIPO, ESPLICITE O IMPLICITE.
+
+---
+Copyright (c) 2026 Fabio Cicci. All rights reserved. Source code published for viewing only; no permission is
+granted to copy, modify, distribute or use it without the copyright holder's written consent.

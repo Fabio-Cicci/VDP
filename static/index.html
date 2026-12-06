@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VDP</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<form id="auth" class="auth-card" hidden>
+  <h1>VDP</h1>
+  <input name="email" type="email" placeholder="Email" required>
+  <input name="password" type="password" placeholder="Password" required>
+  <input name="company" placeholder="Azienda" id="company" hidden>
+  <button>Entra</button>
+  <a href="#" id="forgot-link" class="link">Password dimenticata?</a>
+</form>
+<form id="forgotform" class="auth-card" hidden>
+  <h1>Recupero password</h1>
+  <input name="email" type="email" placeholder="Email" required>
+  <button>Invia il link</button>
+  <a href="#" class="link back">Torna all'accesso</a>
+</form>
+<form id="resetform" class="auth-card" hidden>
+  <h1>Nuova password</h1>
+  <input name="password" type="password" placeholder="Nuova password (min. 10 caratteri)" minlength="10" required>
+  <button>Imposta password</button>
+</form>
+<div id="app" hidden>
+  <section id="license" class="banner" hidden>
+    <p></p>
+    <form id="licform"><input name="key" placeholder="VDP-XXXX-XXXX-XXXX-XXXX" autocomplete="off" required><button class="primary">Attiva</button></form>
+  </section>
+  <header>
+    <span class="logo">VDP</span>
+    <button id="newjob" class="primary wr">+ Nuovo lavoro</button>
+    <button class="openproject deskonly" title="Apri un lavoro salvato (.vdp)">Apri…</button>
+    <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
+    <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
+    <label class="btn wr">Cambia dati<input type="file" id="up-data" accept=".csv,.txt,.xlsx" hidden></label>
+    <label class="btn wr">Immagini ZIP<input type="file" id="up-images" accept=".zip" hidden></label>
+    <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
+    <button id="save" class="wr multi">Salva modello</button>
+    <button id="generate" class="primary wr">Genera PDF</button>
+    <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
+    <button id="termsbtn" class="deskonly" title="Rileggi le condizioni d'uso">Condizioni</button>
+    <button id="prefsbtn" title="Preferenze" aria-label="Preferenze">⚙</button>
+    <span id="quota"></span>
+    <button id="invite" class="wr" hidden>Invita</button>
+    <button id="logout">Esci</button>
+  </header>
+  <aside id="left">
+    <h2>Campi</h2><p id="files">Carica PDF e dati.</p>
+    <button id="copies" class="wr" hidden>Numero di copie…</button>
+    <div id="columns"></div>
+    <div class="field" draggable="true" data-counter>Numeratore<br><small>&lt;&lt;numeratore&gt;&gt;</small></div>
+  </aside>
+  <main id="main">
+    <nav>
+      Pagina <input id="page" type="number" min="1" value="1">
+      Record <input id="record" type="number" min="1" value="1">
+      Zoom <select id="zoom"><option value="fit" selected>Adatta</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="3">300%</option></select>
+      <button id="preview">Anteprima</button>
+      <button id="bleedbtn">Abbondanze…</button>
+      <button id="edit" hidden>Torna all'editor</button>
+    </nav>
+    <dialog id="bleeddlg"><form method="dialog">
+      <p><b>Abbondanze del PDF</b></p>
+      <label>Misura mm <input name="mm" type="number" step="0.5" min="0.5" max="20" value="3"></label>
+      <label>Metodo <select name="mode"><option value="existing">Il PDF le include già (definisci il rifilo)</option>
+        <option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
+      <button value="ok" class="primary">Applica</button> <button value="no">Annulla</button>
+    </form></dialog>
+    <div id="stage"><img id="bg" alt=""><div id="trim" hidden></div><div id="layer"></div></div>
+  </main>
+  <aside id="right">
+    <h2>Proprietà</h2><div id="props">Seleziona un oggetto.</div>
+    <h2>Lavori</h2><div class="jobs"></div>
+  </aside>
+</div>
+<div id="wizard" hidden>
+  <div class="wz-top"><span class="logo">VDP</span>
+    <div><button id="wz-cancel">Torna al lavoro</button><button id="wz-logout">Esci</button></div></div>
+  <div class="wz-body">
+    <ol class="steps"><li data-step="1">PDF</li><li data-step="2">Dati</li><li data-step="3">Editor</li></ol>
+    <section id="step1">
+      <h1>Nuovo lavoro</h1><p>Inizia dal PDF che farà da base grafica.</p>
+      <label class="drop" data-kind="pdf"><input type="file" id="wz-pdf" accept=".pdf"><em>PDF</em><strong>Trascina qui il PDF</strong><span>oppure clicca per sceglierlo</span></label>
+      <div class="saved multi">oppure riparti da <select id="wz-tpl"></select></div>
+      <div class="saved deskonly">oppure <button type="button" class="openproject">Apri un lavoro salvato…</button></div>
+    </section>
+    <section id="step2" hidden>
+      <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato. Il file è facoltativo: per un solo numeratore bastano le copie.</p>
+      <div class="chosen"><img id="wz-thumb" alt=""><div><b id="wz-name"></b><small id="wz-size"></small></div><button id="wz-back">Cambia PDF</button></div>
+      <label class="drop" data-kind="data"><input type="file" id="wz-data" accept=".csv,.txt,.xlsx"><em>XLS</em><strong>Trascina qui Excel o CSV</strong><span>.xlsx, .csv o .txt · prima riga con i nomi dei campi</span></label>
+      <form id="wz-nodata" class="saved">oppure senza file: <label>copie <input name="copies" type="number" min="1" max="100000" value="100" required></label> <button>Continua senza dati</button></form>
+    </section>
+  </div>
+</div>
+<!-- condizioni d'uso dell'app desktop: al primo avvio e a ogni nuova versione -->
+<div id="terms" hidden>
+  <div class="terms-box" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+    <h1 id="terms-title">Condizioni d'uso di VDP</h1>
+    <div id="terms-text" tabindex="0"></div>
+    <p id="terms-hint">Scorri il testo fino in fondo per poter accettare.</p>
+    <div id="terms-accept-box">
+      <label><input type="checkbox" id="terms-ok" disabled> Ho letto e accetto le Condizioni d'uso, in particolare che il software
+        può contenere errori e che la verifica del lavoro finito spetta esclusivamente a me.</label>
+      <label><input type="checkbox" id="terms-risk" disabled> So che il software è realizzato da un hobbista, non è destinato
+        all'uso professionale e non garantisce alcun risultato: lo uso a mio esclusivo rischio e pericolo (art. 3).</label>
+      <label><input type="checkbox" id="terms-specific" disabled> Ai sensi degli artt. 1341 e 1342 del Codice civile approvo
+        specificamente gli articoli 3 (uso a proprio rischio), 6 (esclusione delle garanzie), 7 (verifica del lavoro),
+        8 (limitazione di responsabilità), 9 (manleva), 10 (dati e copie di sicurezza), 12 (sospensione dei servizi),
+        16 (risoluzione e cessazione), 17 (modifiche), 18 (decadenza per i reclami) e 19 (legge applicabile e foro esclusivo).</label>
+    </div>
+    <div class="row end">
+      <button id="terms-copy" class="deskonly">Salva una copia</button>
+      <button id="terms-decline">Rifiuta ed esci</button>
+      <button id="terms-accept" class="primary" disabled>Accetto</button>
+      <button id="terms-close" class="primary" hidden>Chiudi</button>
+    </div>
+  </div>
+</div>
+<!-- domande e conferme: prompt()/confirm() non sono disponibili nella webview dell'app desktop (WKWebView) -->
+<dialog id="askdlg"><form method="dialog">
+  <p></p><input autocomplete="off">
+  <div class="row end"><button value="ok" class="primary">OK</button><button value="no" formnovalidate>Annulla</button></div>
+</form></dialog>
+<dialog id="prefsdlg">
+  <h2>Preferenze</h2>
+  <label>Lingua <select name="lang"><option value="it">Italiano</option><option value="en">English</option>
+    <option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
+  <label>Abbondanza predefinita (mm) <input name="bleed" type="number" min="0" step="any"></label>
+  <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
+    <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
+  <label>Profilo colore PDF/VT <select name="icc"></select></label>
+  <label id="iccrow" hidden><span class="btn" onclick="this.querySelector('input').click()">Aggiungi profilo (.icc)…<input type="file" id="up-icc" accept=".icc,.icm" hidden></span>
+    <button type="button" id="iccdel" hidden>Elimina profilo</button></label>
+  <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
+  <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
+  <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
+</dialog>
+<dialog id="vtdlg">
+  <h2>Esporta PDF</h2>
+  <label><input type="radio" name="vtmode" value="pdf" checked> PDF normale</label>
+  <label><input type="radio" name="vtmode" value="vt"> PDF/VT (dati variabili)</label>
+  <div id="vtopts" hidden>
+    <label>Profilo colore <select name="vtprofile"></select></label>
+    <p id="vtcols" class="hint"></p>
+    <p class="hint">Un record (o un foglio, se è imposto) per ogni parte del documento. Struttura PDF/VT-1 compatibile, da verificare con il tuo preflight.</p>
+  </div>
+  <div class="dlg-f"><button id="vtcancel">Annulla</button><button id="vtok" class="primary">Esporta</button></div>
+</dialog>
+<dialog id="fontdlg" class="wide">
+  <h2>Scegli font</h2>
+  <div class="fontbar">
+    <input id="fontsearch" placeholder="Cerca per nome" autocomplete="off">
+    <input id="fontsample" value="Lorem ipsum dolor sit amet" aria-label="Testo di prova" autocomplete="off">
+    <label>Dimensione <input id="fontsize" type="range" min="12" max="56" value="26"></label>
+  </div>
+  <div id="fontlist" role="listbox"></div>
+  <div class="dlg-f"><button id="fontcancel">Annulla</button></div>
+</dialog>
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+<script src="/static/project.js"></script>
+<script src="/static/i18n.js"></script>
+<script src="/static/fontpick.js"></script>
+<script src="/static/wizard.js"></script>
+</body>
+</html>
