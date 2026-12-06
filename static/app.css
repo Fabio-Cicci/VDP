@@ -1,10 +1,10 @@
-/* VDP: tema scuro da banco di lavoro. Un solo accento, niente gradienti decorativi. */
+/* VDP: tema chiaro, come Impose. Un solo accento, niente gradienti decorativi. */
 :root {
-  --bg: #0b0d11; --panel: #14171d; --panel2: #1a1e26; --line: #262c37; --line2: #303745;
-  --ink: #e6e9ef; --mute: #8b93a4; --faint: #5d6575;
-  --accent: #2dd4bf; --accent-ink: #042f2a; --accent-soft: #2dd4bf1f;
-  --danger: #f87171; --warn: #f5b041;
-  --canvas: #101319; --paper: #ffffff;
+  --bg: #f3f5f8; --panel: #ffffff; --panel2: #f7f8fb; --line: #dde2ea; --line2: #c8cfda;
+  --ink: #1b2330; --mute: #5f6b7e; --faint: #98a2b3;
+  --accent: #0d9488; --accent-ink: #ffffff; --accent-soft: #0d948826;
+  --danger: #dc2626; --warn: #b45309;
+  --canvas: #e6eaf0; --paper: #ffffff;
   --text: #60a5fa; --number: #2dd4bf; --barcode: #f5b041; --image: #f472b6; --counter: #a78bfa;
 }
 * { box-sizing: border-box }
@@ -17,18 +17,18 @@ input::placeholder, textarea::placeholder { color: var(--faint) }
 select option { background: var(--panel2); color: var(--ink) }
 input:focus, select:focus, textarea:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
 button, .btn { cursor: pointer; font-weight: 550; white-space: nowrap }
-button:hover, .btn:hover { border-color: var(--accent); background: #222834 }
+button:hover, .btn:hover { border-color: var(--accent); background: #e9edf3 }
 button:active, .btn:active { transform: translateY(1px) }
 button:disabled, [inert] { opacity: .45; cursor: not-allowed }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700 }
-.primary:hover { background: #5eead4; border-color: transparent }
+.primary:hover { background: #0f766e; border-color: transparent }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent) }
 a { color: var(--accent); font-weight: 600 }
 
 /* accesso */
-body:has(.auth-card:not([hidden])) { min-height: 100vh; background: radial-gradient(700px 380px at 50% -10%, #2dd4bf14, transparent), var(--bg) }
-.auth-card { max-width: 340px; margin: 0 auto; position: relative; top: 14vh; display: grid; gap: 10px; background: var(--panel); padding: 30px; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 30px 80px #0008 }
+body:has(.auth-card:not([hidden])) { min-height: 100vh; background: radial-gradient(700px 380px at 50% -10%, #0d948820, transparent), var(--bg) }
+.auth-card { max-width: 340px; margin: 0 auto; position: relative; top: 14vh; display: grid; gap: 10px; background: var(--panel); padding: 30px; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 20px 50px #1b233026 }
 .auth-card h1 { margin: 0 0 8px; font-size: 20px; font-weight: 700 }
 .auth-card input, .auth-card button { padding: 10px 12px }
 
@@ -43,7 +43,7 @@ header button, header .btn, header select { background: transparent; border-colo
 header button:hover, header .btn:hover { color: var(--ink); background: var(--panel2); border-color: var(--line2) }
 header [data-view].primary { color: var(--accent); background: var(--panel2); border-color: var(--accent); font-weight: 700 }
 header .primary { color: var(--accent-ink); background: var(--accent); border-color: transparent }
-header .primary:hover { color: var(--accent-ink); background: #5eead4 }
+header .primary:hover { color: var(--accent-ink); background: #0f766e }
 header select { border-color: var(--line2); background: var(--panel2); color: var(--ink) }
 header #tpl { max-width: 160px }
 header .logo { margin-right: 10px }
@@ -80,7 +80,7 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 a
 nav input { width: 64px; text-align: center }
 nav button { border-color: transparent; background: transparent; padding: 5px 9px }
 nav button:hover { background: var(--panel2) }
-#stage { position: relative; margin: auto; width: max-content; box-shadow: 0 20px 50px #0009; background: var(--paper); min-width: 100px; min-height: 100px }
+#stage { position: relative; margin: auto; width: max-content; box-shadow: 0 8px 30px #1b233033; background: var(--paper); min-width: 100px; min-height: 100px }
 #bg { display: block }
 #layer { position: absolute; inset: 0 }
 #trim { position: absolute; border: 1px dashed #f472b6; pointer-events: none }
@@ -93,7 +93,7 @@ nav button:hover { background: var(--panel2) }
 #props label, #impose label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--mute) }
 #props input:not([type=checkbox]), #props select, #impose input:not([type=checkbox]), #impose select { width: 138px }
 #props textarea { width: 100%; min-height: 62px; margin-bottom: 8px; resize: vertical; background: var(--panel2) }
-details { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; background: #181c24 }
+details { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; background: #fafbfd }
 summary { cursor: pointer; font-weight: 600; color: var(--ink); list-style: none }
 summary::before { content: "▸ "; color: var(--accent) }
 details[open] > summary::before { content: "▾ " }
@@ -115,7 +115,7 @@ details[open] summary { margin-bottom: 9px }
 #thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px }
 #thumbs figure { margin: 0; padding: 5px; border: 1px solid var(--line2); border-radius: 8px; text-align: center; cursor: pointer; background: var(--panel2) }
 #thumbs figure.on { border-color: var(--accent); background: var(--accent-soft) }
-#thumbs img { max-width: 100%; max-height: 90px; box-shadow: 0 2px 8px #0008; background: var(--paper) }
+#thumbs img { max-width: 100%; max-height: 90px; box-shadow: 0 2px 8px #1b233033; background: var(--paper) }
 #thumbs figure[data-side=before] { box-shadow: inset 3px 0 0 var(--accent) }
 #thumbs figure[data-side=after] { box-shadow: inset -3px 0 0 var(--accent) }
 #ops { padding-left: 18px; color: var(--mute) }
@@ -154,7 +154,7 @@ details[open] summary { margin-bottom: 9px }
 .saved { margin-top: 18px; color: var(--mute) }
 .saved select { min-width: 220px }
 
-dialog { border: 1px solid var(--line2); border-radius: 12px; padding: 20px; background: var(--panel); color: var(--ink); box-shadow: 0 30px 80px #000a }
+dialog { border: 1px solid var(--line2); border-radius: 12px; padding: 20px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 50px #1b23303a }
 dialog.wide { width: min(1040px, 94vw) }
 dialog h2 { margin: 0 0 12px; font-size: 16px }
 .dlg-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
@@ -163,19 +163,19 @@ dialog h2 { margin: 0 0 12px; font-size: 16px }
 #sortgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; max-height: 58vh; overflow: auto; padding: 4px }
 #sortgrid figure { margin: 0; padding: 6px; border: 1px solid var(--line2); border-radius: 8px; text-align: center; cursor: pointer; background: var(--panel2) }
 #sortgrid figure.on { border-color: var(--accent); background: var(--accent-soft) }
-#sortgrid img { max-width: 100%; max-height: 150px; box-shadow: 0 2px 8px #0008; background: var(--paper) }
-dialog::backdrop { background: #0b0d1199; backdrop-filter: blur(3px) }
+#sortgrid img { max-width: 100%; max-height: 150px; box-shadow: 0 2px 8px #1b233033; background: var(--paper) }
+dialog::backdrop { background: #1b233066; backdrop-filter: blur(3px) }
 dialog label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 9px }
-#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); color: var(--ink); padding: 11px 16px; border-radius: 9px; border: 1px solid var(--line2); border-left: 3px solid var(--accent); box-shadow: 0 14px 40px #000a; max-width: 80vw; white-space: pre-line; z-index: 9 }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); color: var(--ink); padding: 11px 16px; border-radius: 9px; border: 1px solid var(--line2); border-left: 3px solid var(--accent); box-shadow: 0 10px 30px #1b23303a; max-width: 80vw; white-space: pre-line; z-index: 9 }
 .link { font-size: 13px; text-align: center; color: var(--accent); text-decoration: none }
 
 body.readonly #app header .wr { opacity: .45; }
 body.readonly #app > *:not(header):not(#license) { opacity: .75; }
-.banner { margin: 10px 14px; padding: 11px 14px; border: 1px solid var(--warn); background: #2a2110; color: #fde7b0; border-radius: 9px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner { margin: 10px 14px; padding: 11px 14px; border: 1px solid var(--warn); background: #fff7e6; color: #7a4a05; border-radius: 9px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .banner p { margin: 0; flex: 1 1 280px; }
 #license { grid-column: 1 / -1; } /* tutta la larghezza, sopra la barra */
 .banner form { display: flex; gap: 8px; flex-wrap: wrap; }
-.banner.trial { border-color: var(--accent); background: #0f2622; color: #c6f6ec; }
+.banner.trial { border-color: var(--accent); background: #e6f7f4; color: #0b4f48; }
 .banner input { min-width: 240px; }
 
 /* responsive: sotto i 1100 px le colonne laterali vanno sotto l'anteprima */
@@ -198,10 +198,10 @@ body:not(.desk) .deskonly { display: none !important; }
 #askdlg .row.end { justify-content: flex-end; gap: 8px }
 
 /* condizioni d'uso: sopra tutto, testo scorrevole, clausole chiave evidenziate */
-#terms { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: #05070acc; backdrop-filter: blur(6px) }
+#terms { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: #1b2330aa; backdrop-filter: blur(6px) }
 #terms[hidden] { display: none }
 .terms-box { width: min(860px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; gap: 12px; padding: 24px;
-  background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 30px 80px #000a }
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 20px 50px #1b23303a }
 .terms-box h1 { margin: 0; font-size: 20px }
 #terms-text { flex: 1; min-height: 200px; overflow-y: auto; padding: 4px 18px 4px 4px; line-height: 1.55; font-size: 13.5px; color: var(--ink) }
 #terms-text:focus { outline: none }
@@ -209,7 +209,7 @@ body:not(.desk) .deskonly { display: none !important; }
 #terms-text ul { margin: 6px 0; padding-left: 20px }
 #terms-text .terms-meta, #terms-text .terms-end { color: var(--mute); font-size: 12px }
 #terms-text .terms-key { border-left: 3px solid #f59e0b; background: #f59e0b14; padding: 2px 14px 6px; margin: 12px 0; border-radius: 0 8px 8px 0 }
-#terms-hint { margin: 0; color: #fbbf24; font-size: 13px }
+#terms-hint { margin: 0; color: #b45309; font-size: 13px }
 #terms-accept-box { display: grid; gap: 8px; font-size: 13px }
 #terms-accept-box label { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45 }
 #terms-accept-box input { margin-top: 3px; flex: none }
@@ -233,7 +233,7 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 .split { display: inline-flex }
 .split .icon { border-radius: 6px 0 0 6px }
 .split .caret { border-radius: 0 6px 6px 0; padding: 5px 6px; border-left: 0 }
-#monmenu { position: absolute; z-index: 20; top: 52px; left: 50%; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px #0008; text-align: left }
+#monmenu { position: absolute; z-index: 20; top: 52px; left: 50%; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px #1b233033; text-align: left }
 #monmenu label { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 12.5px }
 #sheetbox { position: relative; display: inline-block; line-height: 0 }
 #overlay { position: absolute; inset: 0; width: 100%; height: 100% }
@@ -245,7 +245,7 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 #overlay .mon-gap { fill: rgba(245, 158, 11, .18); stroke: none }
 #overlay .mon-hit { fill: transparent; stroke: none; pointer-events: all }
 #overlay .mon-hit:hover { fill: rgba(14, 165, 233, .12) }
-#slottip { position: absolute; z-index: 5; width: 220px; padding: 8px 10px; font: 12px/1.45 system-ui, sans-serif; text-align: left; pointer-events: none; background: #0b1120f2; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; box-shadow: 0 8px 24px #000a }
+#slottip { position: absolute; z-index: 5; width: 220px; padding: 8px 10px; font: 12px/1.45 system-ui, sans-serif; text-align: left; pointer-events: none; background: #ffffff; color: #1b2330; border: 1px solid #94a3b8; border-radius: 8px; box-shadow: 0 8px 24px #1b233040 }
 .pdfrow button { padding: 5px 10px }
 #ileft .inl { display: flex; align-items: center; gap: 6px; font-size: 12px }
 #creepsum { font-size: 12.5px; color: var(--ink) }
@@ -268,3 +268,42 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 .frow small { color: var(--mute); font-size: 11px }
 .frow .fsample { font-size: var(--fsize, 26px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .frow.nofont .fsample { opacity: .45; font-style: italic }
+
+/* impose: icone, colonne/righe affiancate, zoom, ingombro delle pagine */
+.i { vertical-align: -3px; flex: none }
+.tools button, #ileft details > button, .rotbox button { display: inline-flex; align-items: center; gap: 6px }
+.colrow { display: flex; gap: 8px }
+.colrow label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0 }
+.colrow input { width: 100%; min-width: 0 }
+
+/* flag allineati a sinistra, come i campi */
+#impose label.flag, #ileft label.flag, dialog label.flag { justify-content: flex-start; color: var(--ink) }
+label.flag input[type=checkbox] { margin: 0; flex: none }
+summary label.flag { display: inline-flex; margin: 0; font-weight: 600; cursor: pointer }
+#marksfields { margin-top: 8px }
+/* valori su una riga con icone */
+.colrow label:has(> .u) > input { margin-left: 0 }
+.colrow label { color: var(--mute); margin-bottom: 6px }
+.colrow .u { margin-left: 0 }
+.alignrow { display: flex; gap: 6px; margin-bottom: 6px }
+.alignrow button { flex: 1; display: inline-flex; justify-content: center; padding: 6px }
+.alignrow button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent) }
+/* rifila: valori a croce */
+.cross { display: grid; grid-template: "t t t" auto "l . r" auto "b b b" auto / 1fr 1fr 1fr; gap: 6px 8px; margin-bottom: 8px; justify-items: center }
+.cross label { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--mute); width: 100%; min-width: 0 }
+.cross input { width: 100%; min-width: 0; padding: 6px 6px }
+.cross .ct { grid-area: t; width: 50%; justify-self: center }
+.cross .cl { grid-area: l }
+.cross .cr { grid-area: r }
+.cross .cb { grid-area: b; width: 50%; justify-self: center }
+.colrow .u, .cross .u { display: none }
+summary:has(.flag) { display: flex; align-items: center; gap: 6px }
+.cross { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.cross .ct, .cross .cb { grid-column: 2 }
+.cross .ct { grid-row: 1; width: 100% }
+.cross .cl { grid-row: 2; grid-column: 1 }
+.cross .cr { grid-row: 2; grid-column: 3 }
+.cross .cb { grid-row: 3; width: 100% }
+.colrow > label > span:not(.u) { color: var(--mute); font-weight: 700; font-size: 12px; display: inline-flex }
+#right .colrow { margin-bottom: 6px }
+#props .colrow { gap: 4px } #props .colrow label { gap: 3px } #props .colrow input { padding: 6px 4px }

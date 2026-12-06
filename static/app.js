@@ -339,6 +339,17 @@ function props() {
     };
     return row(label, i);
   };
+  const ic = d => `<svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = { x: '<path d="M3 4v16M3 12h14M13 8l4 4-4 4"/>', y: '<path d="M4 3h16M12 3v14M8 13l4 4 4-4"/>',
+    w: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>', h: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>' };
+  // valori affiancati su una riga, con icona (o lettera) al posto del nome
+  const pairRow = (...fields) => h("div", { className: "colrow" }, ...fields.map(([label, obj, key, icon]) => {
+    const l = input(label, obj, key, "number");
+    l.title = l.ariaLabel = label;
+    const mark = h("span", {}); mark.innerHTML = icon.startsWith("<") ? ic(icon) : icon;
+    l.replaceChildren(mark, l.lastChild);
+    return l;
+  }));
   const choice = (label, obj, key, opts) => row(label, select(opts, obj[key], v => { obj[key] = v; draw(); props(); }));
   const same = list => Object.fromEntries(list.map(v => [v, v]));
   const fontRow = style => {
@@ -365,7 +376,8 @@ function props() {
     if (v === "barcode") el.box.h = Math.max(el.box.h, 15);
     draw(); props();
   })));
-  for (const [k, l] of [["x", "X mm"], ["y", "Y mm"], ["w", "Larghezza"], ["h", "Altezza"]]) out.push(input(l, el.box, k, "number"));
+  out.push(pairRow(["X mm", el.box, "x", ICON.x], ["Y mm", el.box, "y", ICON.y]),
+    pairRow(["Larghezza", el.box, "w", ICON.w], ["Altezza", el.box, "h", ICON.h]));
   const textual = ["text", "number", "counter"].includes(el.type);
   if (textual) {
     out.push(fontRow(el.style), input("Dimensione (pt)", el.style, "size", "number"),
@@ -374,7 +386,7 @@ function props() {
       );
   }
   if (textual || el.type === "barcode") {
-    ["C", "M", "Y", "K"].forEach((n, i) => out.push(input(n + " %", el.style.cmyk, i, "number")));
+    out.push(pairRow(...["C", "M", "Y", "K"].map((n, i) => [n + " %", el.style.cmyk, i, n])));
     out.push(input("Tinta piatta (nome)", el.style, "spot"));
   }
   // formato numerico per ogni segnaposto del testo libero (colonne non numeriche comprese)
