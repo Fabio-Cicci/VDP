@@ -1,12 +1,12 @@
 #!/bin/bash
-# Librerie native per una versione minima di macOS: uso  bash packaging/macos_deps.sh 10.15|11.0
+# Librerie native per una versione minima di macOS: uso  bash packaging/macos_deps.sh 13.0
 # Le wheel di pikepdf includono qpdf/libjpeg per macOS 15, e su Intel pikepdf (>=10.14) e
 # cryptography (>=43) non hanno più wheel. Qui si compilano libjpeg e qpdf (più OpenSSL su Intel)
 # per la versione richiesta; pikepdf (e cryptography su Intel) si compilano poi contro queste.
 # Su Apple Silicon la wheel universal2 di cryptography richiede già macOS 11: resta quella.
 set -euxo pipefail
 
-TARGET="${1:?versione minima di macOS, es. 10.15 o 11.0}"
+TARGET="${1:?versione minima di macOS, es. 13.0}"
 ARCH="$(uname -m)"
 export MACOSX_DEPLOYMENT_TARGET="$TARGET"
 PREFIX="${VDP_DEPS:-$HOME/vdp-deps}"

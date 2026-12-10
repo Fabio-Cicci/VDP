@@ -1,0 +1,46 @@
+name: desktop
+# build a richiesta (gh workflow run desktop) o quando cambia la configurazione di build
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/modest-bohr-g4gzsh]
+    paths: [".github/workflows/desktop.yml", "packaging/**", "requirements*.txt"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # minimo macOS 13 su Intel e Apple Silicon: librerie native compilate per quella versione
+      - name: Librerie native per la versione minima di macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install pkgconf
+          bash packaging/macos_deps.sh 13.0
+      - name: Dipendenze Python
+        shell: bash
+        run: pip install -r requirements.txt -r requirements-desktop.txt
+      - name: Import smoke test
+        run: python -c "import app.main, app.desktop_license, app.desktop_gate, pikepdf, cryptography, openpyxl"
+      - run: python packaging/build_desktop.py
+      # avvia l'app compilata senza finestra: backend, SQLite, pikepdf, pagine statiche
+      - name: Autotest dell'app compilata
+        shell: bash
+        run: |
+          export VDP_HOME="$RUNNER_TEMP/vdp-home"
+          if [ "$RUNNER_OS" = macOS ]; then "dist/VDP.app/Contents/MacOS/VDP" --selftest
+          else "dist/VDP/VDP.exe" --selftest; fi
+      - name: Versione minima di macOS dei binari
+        if: runner.os == 'macOS'
+        run: python packaging/check_macos_min.py "dist/VDP.app" 13.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdp-${{ matrix.os == 'macos-15-intel' && 'mac-intel' || matrix.os == 'macos-latest' && 'mac-apple-silicon' || 'windows' }}
+          path: ${{ runner.os == 'macOS' && 'VDP-*.dmg' || 'dist/VDP' }}
