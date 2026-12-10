@@ -49,7 +49,6 @@ def start_backend() -> tuple[int, str]:
     os.environ.update({
         "DESKTOP_TOKEN": token,
         "SECRET_KEY": _install_secret(root),
-        "DB_BACKEND": "sqlite",
         "DB_PATH": str(root / "vdp.sqlite3"),
         "DATA_DIR": str(root / "files"),
         "FONT_UPLOAD_DIR": str(root / "fonts"),

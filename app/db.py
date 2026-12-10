@@ -1,8 +1,6 @@
-"""Accesso al database. Due backend con la stessa interfaccia tx(role, tenant) -> q(sql, params).
+"""Accesso al database: SQLite locale, un solo cliente per installazione (interfaccia tx(role, tenant) -> q(sql, params)).
 
-- postgres (default, SaaS): RLS per cliente, ruoli separati, trigger PL/pgSQL.
-- sqlite (desktop, DB_BACKEND=sqlite): un solo cliente locale. Nessuna RLS: l'isolamento
-  è garantito dal fatto che l'installazione appartiene a un solo cliente.
+Le query sono scritte in un dialetto vicino a PostgreSQL e tradotte da to_sqlite().
 """
 import calendar
 import json
@@ -15,9 +13,8 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-BACKEND = os.environ.get("DB_BACKEND", "postgres")
 SQLITE_SCHEMA = Path(__file__).resolve().parent.parent / "db" / "schema_sqlite.sql"
-JSON_COLUMNS = {"meta", "spec", "params"}  # jsonb in PostgreSQL, testo JSON in SQLite
+JSON_COLUMNS = {"meta", "spec", "params"}  # testo JSON in SQLite
 
 # ---- SQLite: traduzione minima del dialetto usato dall'app ------------------
 CAST_RE = re.compile(r"::(jsonb|bigint|int|uuid|text)\b")
@@ -122,24 +119,6 @@ def _sqlite_tx(role: str, tenant: str | None):
         conn.close()
 
 
-# ---- PostgreSQL -------------------------------------------------------------
-@contextmanager
-def _pg_tx(role: str, tenant: str | None):
-    import psycopg
-    from psycopg.rows import dict_row
-
-    with psycopg.connect(os.environ[f"{role}_DSN"], row_factory=dict_row) as conn:
-        if tenant:
-            # equivalente parametrico di SET LOCAL: attiva la RLS
-            conn.execute("SELECT set_config('app.tenant_id', %s, true)", (str(tenant),))
-
-        def q(sql, params=()):
-            cur = conn.execute(sql, params)
-            return cur.fetchall() if cur.description else []
-
-        yield q
-
-
 def tx(role: str, tenant: str | None = None):
-    """Una transazione per chiamata. role: API | AUTH | WORKER (ignorato da SQLite)."""
-    return (_sqlite_tx if BACKEND == "sqlite" else _pg_tx)(role, tenant)
+    """Una transazione per chiamata. role e tenant restano per compatibilità: c'è un solo cliente locale."""
+    return _sqlite_tx(role, tenant)

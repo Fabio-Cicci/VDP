@@ -1,4 +1,4 @@
-"""Browser reale contro API, worker e PostgreSQL veri."""
+"""Browser reale contro API, worker e SQLite veri."""
 from pikepdf import Pdf
 import os
 import re

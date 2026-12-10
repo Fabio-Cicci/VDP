@@ -1,4 +1,4 @@
-"""Integrazione licenze contro PostgreSQL reale e il server avviato da run.sh."""
+"""Integrazione licenze contro SQLite reale e il server avviato da run.sh."""
 import base64
 import json
 import os

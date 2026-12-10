@@ -86,7 +86,7 @@ CREATE TABLE jobs (
 CREATE INDEX jobs_queued ON jobs (created_at) WHERE status = 'queued';
 CREATE INDEX jobs_tenant ON jobs (tenant_id, created_at);
 
--- Quote: stessi messaggi dei trigger PostgreSQL (il controllo è nel DB, come sul server)
+-- Quote: il controllo è nel DB
 CREATE TRIGGER job_quota_pages BEFORE INSERT ON jobs
 WHEN NEW.pages > (SELECT p.max_job_pages FROM tenants t JOIN plans p ON p.id = t.plan_id WHERE t.id = NEW.tenant_id)
 BEGIN SELECT RAISE(ABORT, 'job_page_limit'); END;

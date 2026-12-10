@@ -43,10 +43,10 @@ Solo app desktop (macOS 13+, Windows): nessun server, nessun Docker. La versione
 
 ## Versione desktop
 
-- Backend SQLite (`DB_BACKEND=sqlite`, schema `db/schema_sqlite.sql`): nessuna RLS, un solo cliente per installazione. Le quote usano gli stessi limiti del piano `invite`.
+- Backend SQLite (schema `db/schema_sqlite.sql`): nessuna RLS, un solo cliente per installazione. Le quote usano gli stessi limiti del piano `invite`.
 - Lanciatore: `app/desktop.py` (pywebview). Primo avvio: creazione dell'account titolare dalla schermata di accesso.
 - Build: `python packaging/build_desktop.py` su macOS per macOS, su Windows per Windows (PyInstaller non fa cross-compile).
-- Test: `DB_BACKEND=sqlite sh tests/run.sh` include `tests/desktop_smoke.py`.
+- Test: `sh tests/run.sh` include `tests/desktop_smoke.py`.
 
 ## Licenza
 

@@ -13,7 +13,6 @@ cmd = [
     # ReportLab carica i moduli dei codici a barre per nome (exec) e usa i propri font: PyInstaller non li vede
     "--collect-all", "reportlab",
     # il desktop usa solo SQLite: libpq non serve e alzerebbe la versione minima di macOS
-    "--exclude-module", "psycopg", "--exclude-module", "psycopg_binary", "--exclude-module", "psycopg_c",
     "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
     "packaging/entry.py",
 ]
