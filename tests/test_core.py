@@ -55,7 +55,7 @@ def test_number_format():
 
 def test_render_all_types(tmp_path):
     img = io.BytesIO()
-    Image.new("RGB", (40, 40), "red").save(img, "PNG")
+    Image.new("RGB", (400, 400), "red").save(img, "PNG")  # oltre 150 dpi nel riquadro
     with zipfile.ZipFile(tmp_path / "i.zip", "w") as z:
         z.writestr("dir/Logo.png", img.getvalue())
     els = [element(type="text", source="n"), element(type="number", source="v", format={"thousands": "."}),
@@ -79,7 +79,6 @@ def test_render_all_types(tmp_path):
 
 @pytest.mark.parametrize("el,value", [
     (element(type="barcode", source="a", symbology="ean13"), "4006381333930"),
-    (element(type="image", source="a"), "manca.png"),
     (element(type="text", source="a", overflow="error"), "x" * 300),
     (element(type="text", source="a"), "漢"),
 ])
@@ -524,3 +523,134 @@ def test_pdfvt_struttura_e_mappa_record(tmp_path):
         vt.icc_info(b"x" * 500)
     # il profilo del PDF di partenza viene riletto
     assert vt.source_intent(dst)[1] == "sRGB"
+
+
+def rotated_pdf(path, angle):
+    make_pdf(path, w=100, h=50)
+    with Pdf.open(path, allow_overwriting_input=True) as pdf:
+        pdf.pages[0].obj.Rotate = angle
+        pdf.pages[0].obj.TrimBox = Array([5 * MM, 5 * MM, 95 * MM, 45 * MM])
+        pdf.save(path)
+    return path
+
+
+@pytest.mark.parametrize("angle", [0, 90, 180, 270])
+def test_rotated_pages_kept_with_visual_coordinates(tmp_path, angle):
+    src = rotated_pdf(tmp_path / "t.pdf", angle)
+    [p] = engine.check_pdf(src)
+    vw, vh = (100, 50) if angle in (0, 180) else (50, 100)
+    assert (round(p["w"]), round(p["h"]), p["rotate"]) == (vw, vh, angle)
+    assert set(p["boxes"]) == {"MediaBox", "CropBox", "TrimBox", "BleedBox", "ArtBox"}
+    assert [round(v) for v in p["trim"][2:]] == ([90, 40] if angle in (0, 180) else [40, 90])
+    # quadrato pieno nell'angolo alto sinistro della pagina come appare
+    el = element(type="text", source="a", box={"x": 0, "y": 0, "w": 10, "h": 10},
+                 style={"background": True, "bg_cmyk": [0, 100, 100, 0]})
+    engine.render(src, Spec(elements=[el]), ["a"], [[""]], tmp_path / "o.pdf")
+    with Pdf.open(tmp_path / "o.pdf") as out, Pdf.open(src) as orig:
+        assert int(out.pages[0].obj.get("/Rotate", 0)) == angle
+        assert [float(v) for v in out.pages[0].trimbox] == [float(v) for v in orig.pages[0].trimbox]
+    at = pixels(tmp_path / "o.pdf")  # pdftoppm applica la rotazione
+    assert at(3, 3)[1] < 80 and at(3, 3)[0] > 200, at(3, 3)
+    assert at(vw - 3, vh - 3) == (255, 255, 255)
+
+
+def test_text_styles_and_shrink(tmp_path):
+    base = dict(type="text", source="a", box={"x": 5, "y": 5, "w": 40, "h": 8})
+    el = Element(**element(**base, style={"font": "Arimo-Regular", "size": 30, "bold": True, "italic": True,
+                                         "underline": True, "case": "smallcaps", "tracking": 50}))
+    assert engine.face_for("Arimo-Regular", True, True) == ("Arimo-BoldItalic", True)
+    assert engine.face_for("DejaVuSans", False, True) == ("DejaVuSans", False)  # corsivo assente: avviso
+    lay = engine.layout_text(el, "Testo lungo da ridurre", 40 * MM, 8 * MM, "Arimo-BoldItalic")
+    assert lay.fits and 6 <= lay.size < 30
+    long = Element(**element(**base, style={"size": 12}))
+    lay = engine.layout_text(long, "x" * 400, 40 * MM, 8 * MM, "DejaVuSans")
+    assert not lay.fits and lay.size == 6  # minimo 6 pt, poi avviso
+    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el.model_dump()]), ["a"], [["Mario Rossi"]],
+                  tmp_path / "o.pdf")
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        assert {c["fontname"].split("+")[-1] for c in p.pages[0].chars if c["text"] != "F"} >= {"Arimo-BoldItalic"}
+        assert "".join(c["text"] for c in p.pages[0].chars if c["text"] != " ").endswith("MARIOROSSI")
+
+
+def test_counter_scope_and_negative_color():
+    el = Element(**element(type="counter", counter={"start": 1, "scope": "page"}))
+    assert [engine.counter_value(el, r, p, 3) for r in (0, 1) for p in (1, 2, 3)] == [1, 2, 3, 4, 5, 6]
+    el = Element(**element(type="counter"))
+    assert [engine.counter_value(el, r, p, 3) for r in (0, 1) for p in (1, 2, 3)] == [1, 1, 1, 2, 2, 2]
+    num = Element(**element(type="number", source="v", style={"neg_color": True}))
+    assert engine.negative(num, ["-5,2"], {"v": 0}) and not engine.negative(num, ["5"], {"v": 0})
+
+
+def test_image_fit_and_dpi(tmp_path):
+    el = Element(**element(type="image", source="f", fit="cover", style={"align": "left", "valign": "top"}))
+    assert engine.image_place(el, (200, 100), 100, 100) == (0, 0, 200, 100)
+    el = el.model_copy(update={"fit": "contain"})
+    assert engine.image_place(el, (200, 100), 100, 100) == (0, 50, 100, 50)
+    assert round(engine.image_dpi((300, 300), (72, 72))) == 300
+
+
+def test_barcode_module(tmp_path):
+    el = Element(**element(type="barcode", source="a", symbology="code128", box={"x": 0, "y": 0, "w": 80, "h": 20}))
+    _, _, auto = engine.barcode_drawing(el, "ABC123", 80 * MM, 20 * MM)
+    assert auto > 0.25
+    fixed = el.model_copy(update={"module": 0.33})
+    assert round(engine.barcode_drawing(fixed, "ABC123", 80 * MM, 20 * MM)[2], 2) == 0.33
+    with pytest.raises(engine.RenderError, match="non entra"):
+        engine.barcode_drawing(el.model_copy(update={"module": 2}), "ABC123", 80 * MM, 20 * MM)
+    qr = el.model_copy(update={"symbology": "qr", "module": 0.5})
+    assert round(engine.barcode_drawing(qr, "ABC", 80 * MM, 20 * MM)[2], 2) == 0.5
+
+
+def test_preflight_errors_warnings(tmp_path):
+    img = io.BytesIO()
+    Image.new("RGB", (100, 100)).save(img, "PNG")
+    gif = io.BytesIO()
+    Image.new("RGB", (900, 900)).save(gif, "GIF")
+    with zipfile.ZipFile(tmp_path / "i.zip", "w") as z:
+        z.writestr("small.png", img.getvalue())
+        z.writestr("anim.gif", gif.getvalue())
+    pages = engine.check_pdf(make_pdf(tmp_path / "t.pdf"))
+    els = [element(type="barcode", source="a", symbology="ean13", box={"x": 5, "y": 5, "w": 40, "h": 15}),
+           element(type="image", source="f", box={"x": 50, "y": 5, "w": 30, "h": 30}),
+           element(type="text", source="a", style={"color_mode": "rgb"}, box={"x": 5, "y": 30, "w": 20, "h": 4}),
+           element(type="text", source="b", box={"x": 80, "y": 50, "w": 30, "h": 10})]
+    rows = [["4006381333931", "manca.png", "x"], ["123", "small.png", "y"], ["4006381333931", "anim.gif", "z"]]
+    r = engine.preflight(pages, Spec(elements=els), ["a", "f", "b"], rows, tmp_path / "i.zip")
+    text = "\n".join(r["errors"] + r["warnings"])
+    assert any("fuori dalla pagina" in e for e in r["errors"]), r
+    assert any("ean13" in e and "record 2" in e for e in r["errors"]), r
+    assert any("150 dpi" in e for e in r["errors"]) and any("Formato immagine" in e for e in r["errors"]), r
+    assert any("immagine mancante" in w for w in r["warnings"]) and "RGB" in text
+    assert r["info"] == {"records": 3, "pages_per_record": 1, "pages": 3, "objects": 4}
+
+
+def test_nup_rotated_rows_and_saddle_signatures(tmp_path):
+    from app.impose import notes, plan
+    src = make_pdf(tmp_path / "t.pdf", pages=8, w=90, h=55)
+    impose(src, tmp_path / "o.pdf", Impose(mode="nup", cols=2, rows=2, rotate_rows=True, marks=False))
+    with Pdf.open(tmp_path / "o.pdf") as pdf:
+        ops = pdf.pages[0].Contents.read_bytes().decode()
+        assert ops.count("-1 0 0 -1") == 2 and len(pdf.pages) == 2  # seconda riga capovolta
+    o = Impose(mode="saddle", record_pages=6, sheets=1, marks=False)
+    assert len(plan(12, o)[2]) == 8  # 2 record × 2 fascicoli da 1 foglio × fronte/retro
+    assert any("4 pagine bianche" in n for n in notes(12, o))
+    o = Impose(mode="saddle", record_pages=12, sheets=2, marks=False)
+    assert any("Ultimo fascicolo incompleto: 1 fogli su 2" in n for n in notes(12, o))
+    assert any("Ultimo foglio incompleto" in n for n in notes(5, Impose(mode="nup", cols=2, rows=2)))
+
+
+def test_part_names_and_report():
+    from app import worker
+    assert worker.part_name("{lavoro}_{numero}", "Invito", 2, 501, 1000) == "Invito_002.pdf"
+    assert worker.part_name("a/b:{da}-{a}", "x", 1, 1, 500) == "a_b_1-500.pdf"
+    text = worker.report("Invito", "completato con avvisi", 1000, 2, "N-up",
+                         [{"name": "Invito_001.pdf", "first": 1, "last": 500, "pages": 250}], ["Ultimo foglio"], ["RGB"])
+    assert "Record: 1000" in text and "Invito_001.pdf: record 1-500" in text and "  - RGB" in text
+
+
+def test_xml_data():
+    raw = (b'<?xml version="1.0"?><dati><clienti><cliente id="1"><nome>Mario</nome><cap>00100</cap></cliente>'
+           b'<cliente id="2"><nome>Anna</nome><cap>20100</cap></cliente></clienti></dati>')
+    assert data.read_table(raw, "a.xml") == (["id", "nome", "cap"], [["1", "Mario", "00100"], ["2", "Anna", "20100"]])
+    with pytest.raises(data.DataError, match="DTD"):
+        data.read_table(b'<!DOCTYPE x [<!ENTITY a "b">]><x><r><a>&a;</a></r></x>', "a.xml")

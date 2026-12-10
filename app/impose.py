@@ -26,6 +26,9 @@ class Impose(Content):
     mark_width: float = Field(0.25, gt=0, le=3)  # pt
     mark_offset: float = Field(3, ge=0, le=30)  # mm dal rifilo
     fold_marks: bool = True
+    rotate_rows: bool = False  # n-up: righe alterne ruotate di 180°
+    sheets: int = Field(0, ge=0, le=64)  # punto metallico: fogli per fascicolo (segnatura); 0 = fascicolo unico
+    record_pages: int = Field(0, ge=0, le=20_000)  # punto metallico: un libretto per record di N pagine
 
 
 def booklet(pages: list):
@@ -37,16 +40,87 @@ def booklet(pages: list):
         yield [p[2 * i + 1], p[n - 2 - 2 * i]]
 
 
+def _booklets(total: int, o: Impose) -> list[list]:
+    """Pagine di ogni libretto: uno per record (dati variabili) o uno solo. Bianche fino al multiplo di 4."""
+    per = o.record_pages if o.mode == "saddle" and o.record_pages else total
+    out = []
+    for s in range(0, total, max(per, 1)):
+        group = list(range(s, min(s + per, total)))
+        out.append(group + [None] * (-len(group) % 4) if o.mode == "saddle" else group)
+    return out
+
+
+def notes(total: int, o: Impose) -> list[str]:
+    """Avvisi dell'output imposto: pagine bianche aggiunte, ultimo foglio o fascicolo incompleto."""
+    out = []
+    if o.mode == "saddle":
+        books = _booklets(total, o)
+        blanks = sum(g.count(None) for g in books)
+        if blanks:
+            per = len(books[0])
+            out.append(f"Aggiunte {blanks} pagine bianche: ogni libretto arriva a {per} pagine (multiplo di 4)"
+                       if len(books) > 1 else f"Aggiunte {blanks} pagine bianche: il libretto arriva a {per} pagine")
+        if o.sheets:
+            per = o.sheets * 4
+            last = len(books[0]) % per
+            if last:
+                out.append(f"Ultimo fascicolo incompleto: {last // 4} fogli su {o.sheets}"
+                           + (" in ogni libretto" if len(books) > 1 else ""))
+    elif o.mode in ("cut_stack", "nup"):
+        slots = o.cols * o.rows
+        leaves = -(-total // (2 if o.duplex else 1))
+        empty = -leaves % slots
+        if empty and o.mode == "cut_stack":
+            out.append(f"Pagine non divisibili per le posizioni del foglio: {empty} posizioni bianche nelle pile")
+        elif empty:
+            out.append(f"Ultimo foglio incompleto: {empty} posizioni vuote su {slots}")
+    if o.mode != "none" and o.marks and o.mark_offset < o.bleed:
+        out.append("I segni di taglio partono dentro l'abbondanza: aumenta la distanza")
+    return out
+
+
+def preview_geometry(total: int, w: float, h: float, o: Impose, n: int) -> dict:
+    """Facciata n senza PDF: posizioni delle pagine (indice 0..total-1 o None) sul foglio, in mm dall'alto.
+    w, h: formato al rifilo in mm. Stessi calcoli di Layout, per l'anteprima del foglio nell'editor."""
+    cols, rows, sides, _ = plan(total, o)
+    if not sides:
+        raise RenderError("Nessuna facciata")
+    n = max(0, min(n, len(sides) - 1))
+    reach = max(o.bleed, o.mark_offset + o.mark_length if o.marks else 0)
+    if o.mode == "none":
+        sw, sh = w + 2 * reach, h + 2 * reach
+        slots = [{"page": sides[n][0], "box": [reach, reach, w, h], "rotate": 0}]
+        block = [reach, reach, w, h]
+    else:
+        gap = 0 if o.mode in ("saddle", "perfect") else o.gap
+        sw, sh = o.sheet_w, o.sheet_h
+        mx, my = (sw - cols * w - (cols - 1) * gap) / 2, (sh - rows * h - (rows - 1) * gap) / 2
+        if min(mx, my) < reach - 0.01:
+            raise RenderError(f"Il layout non entra nel foglio: servono almeno "
+                              f"{sw - 2 * mx + 2 * reach:.1f} × {sh - 2 * my + 2 * reach:.1f} mm")
+        slots = []
+        for k, i in enumerate(sides[n]):
+            r, c = divmod(k, cols)
+            rot = 180 if o.mode == "nup" and o.rotate_rows and r % 2 else 0
+            slots.append({"page": i, "box": [round(mx + c * (w + gap), 3), round(my + r * (h + gap), 3), w, h],
+                          "rotate": rot})
+        block = [round(mx, 3), round(my, 3), round(sw - 2 * mx, 3), round(sh - 2 * my, 3)]
+    return {"sides": len(sides), "side": n, "sheet": [round(sw, 3), round(sh, 3)], "slots": slots, "block": block,
+            "bleed": o.bleed, "marks": o.marks, "mark_offset": o.mark_offset, "mark_length": o.mark_length,
+            "fold": o.mode in ("saddle", "perfect"), "warnings": notes(total, o)}
+
+
 def plan(total: int, o: Impose):
     """Restituisce (colonne, righe, facciate con gli indici pagina, foglio di piega per facciata)."""
     if o.mode in ("saddle", "perfect"):
-        pages = list(range(total))
-        size = total if o.mode == "saddle" else o.signature
         sides, folds = [], []
-        for s in range(0, total, max(size, 1)):
-            group = list(booklet(pages[s : s + size]))
-            sides += group
-            folds += [i // 2 for i in range(len(group))]
+        for booklet_pages in _booklets(total, o):
+            size = len(booklet_pages) if o.mode == "saddle" and not o.sheets else \
+                o.sheets * 4 if o.mode == "saddle" else o.signature
+            for s in range(0, len(booklet_pages), max(size, 1)):
+                group = list(booklet(booklet_pages[s : s + size]))
+                sides += group
+                folds += [i // 2 for i in range(len(group))]
         return 2, 1, sides, folds
     if o.mode in ("none", "tile"):
         return 1, 1, [[i] for i in range(total)], [0] * total
@@ -151,15 +225,15 @@ class Layout:
                 ops.append(f"{x + d * off:.4f} {y:.4f} m {x + d * (off + ln):.4f} {y:.4f} l S")
         return ops + ["Q"]
 
-    def _place(self, ops, xo, i, x, y, clip):
+    def _place(self, ops, xo, i, x, y, clip, rotate=0):
         cell = self.b.cell(i)
         if cell.short:
             self.warnings.add("Il file non contiene tutta l'abbondanza richiesta: usa specchia o scala")
         name = f"/P{len(xo)}"
         xo[name] = cell.form
         cx1, cy1, cx2, cy2 = clip
-        ops.append(f"q {cx1:.4f} {cy1:.4f} {cx2 - cx1:.4f} {cy2 - cy1:.4f} re W n "
-                   f"1 0 0 1 {x:.4f} {y:.4f} cm {name} Do Q")
+        m = f"-1 0 0 -1 {x + self.w:.4f} {y + self.h:.4f}" if rotate == 180 else f"1 0 0 1 {x:.4f} {y:.4f}"
+        ops.append(f"q {cx1:.4f} {cy1:.4f} {cx2 - cx1:.4f} {cy2 - cy1:.4f} re W n {m} cm {name} Do Q")
 
     def _same_size(self, i):
         w, h = self.b.geometry(i)
@@ -211,7 +285,8 @@ class Layout:
                         y + self.h + (bleed if r == 0 else inner))
                 # creep: le pagine dei fogli interni si avvicinano al dorso
                 shift = fold * o.creep * MM * (1 if c == 0 else -1) if folded else 0
-                self._place(ops, xo, i, x + shift, y, clip)
+                rot = 180 if o.mode == "nup" and o.rotate_rows and r % 2 else 0  # righe alterne capovolte
+                self._place(ops, xo, i, x + shift, y, clip, rot)
                 slots.append((x + shift, y, self.w, self.h, i))
             block = (self.mx, self.my, sw - self.mx, sh - self.my)
             if o.marks:

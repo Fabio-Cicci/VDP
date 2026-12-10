@@ -122,7 +122,7 @@ details[open] summary { margin-bottom: 9px }
 #undo { width: 100%; margin: 6px 0 }
 
 /* nuovo lavoro */
-#wizard { position: fixed; inset: 0; z-index: 5; overflow: auto; padding: 16px 24px 40px; color: var(--ink); background: var(--bg) }
+#wizard { position: fixed; inset: 0; z-index: 10; overflow: auto; padding: 16px 24px 40px; color: var(--ink); background: var(--bg) }
 .wz-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px }
 .wz-top div { display: flex; gap: 8px }
 .wz-top button, #wz-back { background: transparent; border-color: var(--line2) }
@@ -307,3 +307,90 @@ summary:has(.flag) { display: flex; align-items: center; gap: 6px }
 .colrow > label > span:not(.u) { color: var(--mute); font-weight: 700; font-size: 12px; display: inline-flex }
 #right .colrow { margin-bottom: 6px }
 #props .colrow { gap: 4px } #props .colrow label { gap: 3px } #props .colrow input { padding: 6px 4px }
+
+/* ---- editor: barre collassabili ai lati, area centrale con strumenti, foglio e miniature */
+#eview { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: 270px minmax(0, 1fr) 320px; min-height: 0; position: relative }
+#eview.noleft { grid-template-columns: 0 minmax(0, 1fr) 320px }
+#eview.noright { grid-template-columns: 270px minmax(0, 1fr) 0 }
+#eview.noleft.noright { grid-template-columns: 0 minmax(0, 1fr) 0 }
+#eview.noleft #left, #eview.noright #right { padding: 0; overflow: hidden; border: 0 }
+.edgebtn { position: absolute; top: calc(50% - 20px); z-index: 6; width: 22px; height: 40px; padding: 0; line-height: 1; font-size: 11px; background: var(--panel); border-color: var(--line2); color: var(--mute) }
+#togleft { left: 270px; border-radius: 0 7px 7px 0 } #eview.noleft #togleft { left: 0 }
+#togright { right: 320px; border-radius: 7px 0 0 7px } #eview.noright #togright { right: 0 }
+#main { display: flex; flex-direction: column; padding: 0; overflow: hidden }
+#main > nav { margin: 10px auto 8px; flex: none }
+#viewport { flex: 1; overflow: auto; padding: 26px 28px; min-height: 0 }
+#strip { flex: none; display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); min-height: 76px }
+#strip:empty { display: none }
+#strip figure { margin: 0; padding: 4px; border: 1px solid var(--line2); border-radius: 7px; cursor: pointer; background: var(--panel2); text-align: center; flex: none }
+#strip figure.on { border-color: var(--accent); background: var(--accent-soft) }
+#strip img { height: 50px; display: block; background: var(--paper); box-shadow: 0 1px 4px #1b233033 }
+#strip figcaption { font-size: 10.5px; color: var(--mute) }
+nav .tog { border: 1px solid transparent; color: var(--mute) }
+nav .tog.on { color: var(--accent); background: var(--panel2); border-color: var(--accent) }
+nav .icon { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px }
+nav .sep { width: 1px; height: 22px; background: var(--line) }
+nav .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden }
+nav .seg button { border-radius: 0; padding: 5px 11px }
+nav .seg button.on { background: var(--accent); color: var(--accent-ink) }
+nav #pagecount, nav #sidecount { color: var(--mute); font-size: 12px; margin: 0 3px }
+nav .recbox { display: inline-flex; gap: 5px; align-items: center; color: var(--mute) }
+.zoombox { display: inline-flex; align-items: center; gap: 4px }
+.zoombox input { width: 58px }
+#bleedbox { position: absolute; border: 1px dotted #0d9488; pointer-events: none }
+#stage.withrulers { margin-top: 20px; margin-left: 20px }
+.ruler { position: absolute; cursor: crosshair; border: 1px solid var(--line2); z-index: 2 }
+#rulerx { top: -19px; left: 0; cursor: row-resize }
+#rulery { left: -19px; top: 0; cursor: col-resize }
+#guides { position: absolute; inset: 0; pointer-events: none }
+.guide { position: absolute; pointer-events: auto; z-index: 3 }
+.guide.x { top: 0; bottom: 0; width: 7px; margin-left: -3px; cursor: col-resize; background: linear-gradient(90deg, transparent 3px, #06b6d4 3px, #06b6d4 4px, transparent 4px) }
+.guide.y { left: 0; right: 0; height: 7px; margin-top: -3px; cursor: row-resize; background: linear-gradient(180deg, transparent 3px, #06b6d4 3px, #06b6d4 4px, transparent 4px) }
+.el[data-rot] { writing-mode: vertical-rl }
+.el[data-rot="180"] { writing-mode: horizontal-tb; transform: rotate(180deg) }
+.el[data-rot="270"] { transform: rotate(180deg) }
+.filerow { display: grid; grid-template-columns: 62px 1fr auto; gap: 6px; align-items: center; margin-bottom: 6px }
+.filerow span { color: var(--mute); font-size: 12px }
+.filerow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
+.filerow .btn { padding: 3px 9px; font-size: 12px }
+#left hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0 }
+#left > button { width: 100%; margin-bottom: 6px }
+.hint { color: var(--mute); font-size: 12px }
+.pfhead { display: flex; justify-content: space-between; align-items: center }
+.pfhead .link { font-size: 11px; text-transform: none; letter-spacing: 0; padding: 0; border: 0; background: none; color: var(--accent) }
+#preflight p { margin: 0 0 6px; font-size: 12px; padding: 6px 8px; border-radius: 7px; word-break: break-word }
+#preflight p.err { background: #dc262614; color: var(--danger); border-left: 3px solid var(--danger) }
+#preflight p.warn { background: #b4530914; color: var(--warn); border-left: 3px solid var(--warn) }
+#preflight p.ok { background: var(--accent-soft); color: #0f766e; font-weight: 600 }
+#preflight p.hint { padding: 0 }
+#preflight.busy { opacity: .55 }
+#props h3 { font-size: 11.5px; color: var(--ink); margin: 14px 0 7px; font-weight: 650; border-top: 1px solid var(--line); padding-top: 10px }
+#props h2:first-child, #coords h2 { margin-top: 0 }
+#coords { margin-bottom: 8px }
+#coords .colrow input { padding: 6px 4px }
+.segrow { display: flex; gap: 4px; margin-bottom: 7px }
+.segrow button { flex: 1; padding: 5px 0; display: inline-flex; justify-content: center; font-weight: 500 }
+.segrow button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft) }
+#props .row button { flex: 1 }
+#props details { margin-top: 8px }
+table.boxes { width: 100%; font-size: 12px; color: var(--mute) } table.boxes td:last-child { text-align: right; font-variant-numeric: tabular-nums }
+#sheetview { text-align: center }
+.sheet { position: relative; margin: 0 auto 10px; background: var(--paper); box-shadow: 0 8px 30px #1b233033 }
+.sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.sheet .mark { stroke: #000; stroke-width: .25 }
+.sheet .fold { stroke: #000; stroke-width: .25; stroke-dasharray: 2 2 }
+.slot { position: absolute; overflow: hidden; outline: 1px dashed #f472b6; background: #fff }
+.slot img { position: absolute; max-width: none }
+.slot small { position: absolute; right: 3px; bottom: 2px; font-size: 10px; color: #fff; background: #1b2330a0; padding: 0 4px; border-radius: 4px }
+.slot.blank { display: grid; place-items: center; color: var(--faint); background: repeating-linear-gradient(45deg, #f3f5f8, #f3f5f8 6px, #fff 6px, #fff 12px) }
+#sheetview .warn { color: var(--warn); font-weight: 600; margin: 4px 0 }
+#warndlg { max-width: 560px }
+#warnlist { padding-left: 18px; color: var(--warn); max-height: 50vh; overflow: auto }
+#warnlist li { margin-bottom: 6px }
+.maptable { width: 100%; border-collapse: collapse; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 16px }
+.maptable th, .maptable td { padding: 8px 10px; border-bottom: 1px solid var(--line) }
+.maptable th { font-size: 11px; color: var(--mute); text-transform: uppercase; letter-spacing: .06em }
+.maptable td small { color: var(--mute); display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.row.end { justify-content: flex-end; gap: 8px }
+#eview > * { grid-row: 1 }
+@media (max-width: 1100px) { #eview, #eview.noleft, #eview.noright { grid-template-columns: 1fr } #eview > * { grid-row: auto } .edgebtn { display: none } #main { min-height: 70vh } }

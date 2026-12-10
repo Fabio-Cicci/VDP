@@ -3,6 +3,7 @@ import csv
 import datetime as dt
 import io
 import re
+import xml.etree.ElementTree as ET
 
 from openpyxl import load_workbook
 
@@ -14,8 +15,46 @@ IMAGE_RE = re.compile(r"\.(png|jpe?g|tiff?)$", re.I)
 NUMBER_RE = re.compile(r"^-?(\d{1,3}([.,]\d{3})+|\d+)([.,]\d+)?$")
 
 
+EXTENSIONS = (".csv", ".txt", ".xlsx", ".xml")
+
+
 class DataError(ValueError):
     pass
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _xml_rows(raw: bytes):
+    """Record = figli ripetuti della radice; campi = attributi e sottoelementi con testo semplice."""
+    if b"<!DOCTYPE" in raw[:4096] or b"<!ENTITY" in raw:
+        raise DataError("XML con DTD o entità non ammesso")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as e:
+        raise DataError(f"XML non valido: {e}") from e
+    records = list(root)
+    # radice con un solo contenitore (es. <dati><clienti><cliente/>…</clienti></dati>): si scende di un livello
+    while len(records) == 1 and len(list(records[0])) and all(len(list(c)) for c in records[0]):
+        records = list(records[0])
+    header: list[str] = []
+    table = []
+    for rec in records:
+        row = {_local(k): v for k, v in rec.attrib.items()}
+        for child in rec:
+            if not len(child):
+                name = _local(child.tag)
+                row[name if name not in row else f"{name}_{len(row)}"] = (child.text or "").strip()
+        if not row and (rec.text or "").strip():
+            row[_local(rec.tag)] = rec.text.strip()
+        for k in row:
+            if k not in header:
+                header.append(k)
+        table.append(row)
+    yield header
+    for row in table:
+        yield [row.get(k, "") for k in header]
 
 
 def _cell(c) -> str:
@@ -54,10 +93,10 @@ def _csv_rows(raw: bytes):
 
 def read_table(raw: bytes, filename: str) -> tuple[list[str], list[list[str]]]:
     name = filename.lower()
-    if not name.endswith((".csv", ".txt", ".xlsx")):
-        raise DataError("Formati accettati: .csv, .txt, .xlsx")
+    if not name.endswith(EXTENSIONS):
+        raise DataError("Formati accettati: .csv, .txt, .xlsx, .xml")
     try:
-        it = _xlsx_rows(raw) if name.endswith(".xlsx") else _csv_rows(raw)
+        it = _xlsx_rows(raw) if name.endswith(".xlsx") else _xml_rows(raw) if name.endswith(".xml") else _csv_rows(raw)
         header = next(it, None)
         if not header or not any(h.strip() for h in header):
             raise DataError("Intestazione mancante")

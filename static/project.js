@@ -8,6 +8,8 @@ function projectState() {
     editor: {
       pdf: ref(state.pdf), data: ref(state.data), images: ref(state.images), elements: state.elements,
       columnTypes: state.data?.meta.columns.map(c => c.type) ?? [],
+      columnEnabled: state.data?.meta.columns.map(c => c.enabled !== false) ?? [],
+      output: state.output, export: state.export, guides: state.guides,
       page: pageNo(), record: Number($("#record").value) || 1,
     },
   };
@@ -17,11 +19,14 @@ async function restoreProject(p) {
   const e = p.editor || {};
   Object.assign(state, { pdf: e.pdf, data: e.data, images: e.images, elements: e.elements || [], selected: null, jobIds: [] });
   e.columnTypes?.forEach((t, i) => state.data?.meta.columns[i] && (state.data.meta.columns[i].type = t));
+  e.columnEnabled?.forEach((on, i) => state.data?.meta.columns[i] && (state.data.meta.columns[i].enabled = on));
+  Object.assign(state, { output: { ...DEFAULT_OUTPUT, ...e.output }, export: { name: "{lavoro}_{numero}", split: 500, ...e.export },
+    guides: e.guides || { x: [], y: [] }, side: 0 });
   await loadAssets();
   $("#wizard").hidden = true;
   if (state.pdf && state.data) {
     $("#page").value = e.page || 1; $("#record").value = e.record || 1;
-    columns(); showPage(); draw();
+    columns(); thumbs(); view("page"); schedule();
   } else openWizard();
   files(); updateButtons();
 }

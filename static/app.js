@@ -206,19 +206,6 @@ function quota() {
   $("#quota").textContent = `${m.name} · ${m.used_pages}/${m.month_pages} pagine · ${Math.round(m.used_storage / 1048576)} MB`;
 }
 
-for (const kind of ["data", "images"]) {
-  $("#up-" + kind).onchange = async e => {
-    const f = new FormData();
-    if (!e.target.files[0]) return;
-    f.append("file", e.target.files[0]);
-    e.target.value = "";
-    state[kind] = kind === "pdf" ? await uploadPdf(f) : await api("upload/" + kind, f);
-    if (state[kind].meta?.warnings?.length) toast(state[kind].meta.warnings.join(" · "));
-    if (kind === "pdf") { state.elements = []; state.selected = null; $("#page").value = 1; showPage(); }
-    if (kind === "data") columns();
-    files(); loadAssets(); draw();
-  };
-}
 // PDF protetto: chiede la password e riprova. Non viene memorizzata né salvata nel browser.
 async function uploadPdf(f) {
   for (let pw = "", i = 0; ; i++) {
@@ -231,211 +218,6 @@ async function uploadPdf(f) {
     }
   }
 }
-function files() {
-  $("#copies").hidden = state.data?.name !== COPIES; // dati generati: si cambia solo il numero di copie
-  $("#files").textContent = [state.pdf?.name, state.data && `${state.data.name} (${state.data.meta.records} record)`,
-    state.images?.name].filter(Boolean).join(" · ") || "Carica PDF e dati.";
-  updateButtons();
-}
-
-const TYPES = { text: "Testo", number: "Numero", barcode: "Codice a barre", image: "Immagine" };
-const FORMATS = { "": "Testo così com'è", 2: "1.234,50", 0: "1.234" };
-const FORMAT_BASE = { decimal: ",", pad: 0, prefix: "", suffix: "" };
-function select(options, value, onchange) {
-  const s = h("select", {}, ...Object.entries(options).map(([v, t]) => h("option", { value: v }, t)));
-  s.value = value; s.onchange = () => onchange(s.value);
-  return s;
-}
-function columns() {
-  $("#columns").replaceChildren(...state.data.meta.columns.map((c, i) => {
-    const d = h("div", { className: "field", draggable: true }, h("b", {}, c.name), h("small", {}, c.sample),
-      select(TYPES, c.type, v => (c.type = d.dataset.type = v)));
-    d.dataset.type = c.type;
-    d.ondragstart = e => e.dataTransfer.setData("text/plain", String(i));
-    return d;
-  }));
-}
-$("[data-counter]").ondragstart = e => e.dataTransfer.setData("text/plain", "counter");
-
-const pageNo = () => Number($("#page").value) || 1;
-function showPage() {
-  if (!state.pdf) return;
-  const p = state.pdf.meta.pages[pageNo() - 1];
-  if (!p) { $("#page").value = 1; return showPage(); }
-  const zoom = $("#zoom").value, area = $("#main");
-  PX = zoom === "fit" ? Math.max(1, Math.min(14, (area.clientWidth - 70) / p.w, (area.clientHeight - 130) / p.h))
-    : 96 / 25.4 * Number(zoom);
-  const [tx, ty, tw, th] = p.trim;
-  const bleeds = tx > 0.1 || ty > 0.1 || p.w - tw > 0.1;
-  $("#trim").hidden = !bleeds;
-  place($("#trim"), { x: tx, y: ty, w: tw, h: th });
-  Object.assign($("#bg"), { src: `/api/assets/${state.pdf.id}/page/${pageNo()}`, width: Math.round(p.w * PX), height: Math.round(p.h * PX) });
-  editor();
-}
-$("#page").onchange = () => { state.selected = null; showPage(); draw(); };
-$("#zoom").onchange = () => { showPage(); draw(); };
-
-$("#stage").ondragover = e => e.preventDefault();
-$("#stage").ondrop = e => {
-  e.preventDefault();
-  const key = e.dataTransfer.getData("text/plain");
-  const col = state.data?.meta.columns[key];
-  if (!state.pdf || (!col && key !== "counter")) return toast("Carica prima il PDF e i dati");
-  const r = $("#layer").getBoundingClientRect();
-  const type = col ? col.type : "counter";
-  const size = { barcode: [45, 18], image: [30, 30] }[type] || [50, 7];
-  state.elements.push({
-    page: pageNo(), type, source: col ? col.name : "", content: `<<${col ? col.name : "numeratore"}>>`,
-    box: { x: round((e.clientX - r.left) / PX), y: round((e.clientY - r.top) / PX), w: size[0], h: size[1] },
-    style: { font: state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0], size: 11, cmyk: [0, 0, 0, 100], align: "left" },
-    format: { thousands: type === "number" ? "." : "", decimal: ",", decimals: 2, decimal_in: col?.decimal_in || ",", pad: type === "counter" ? 4 : 0, prefix: "", suffix: "" },
-    counter: { start: 1, step: 1, repeat: 1 }, symbology: col?.symbology || "code128", show_text: true, overflow: "shrink",
-  });
-  state.selected = state.elements.at(-1);
-  draw(); props();
-};
-const round = v => Math.round(v * 10) / 10;
-const place = (d, b) => Object.assign(d.style, { left: b.x * PX + "px", top: b.y * PX + "px", width: b.w * PX + "px", height: b.h * PX + "px" });
-
-function draw() {
-  // modelli salvati prima dei segnaposto
-  for (const e of state.elements) if (!e.content && e.type !== "image") e.content = `<<${e.type === "counter" ? "numeratore" : e.source}>>`;
-  $("#layer").replaceChildren(...state.elements.filter(e => e.page === pageNo()).map(el => {
-    const handle = h("i");
-    const d = h("div", { className: "el" + (el === state.selected ? " on" : "") },
-      el.type === "image" ? `<<${el.source}>>` : el.content, handle);
-    d.dataset.type = el.type;
-    place(d, el.box);
-    d.onpointerdown = e => {
-      e.preventDefault();
-      const resize = e.target === handle, from = { ...el.box }, x = e.clientX, y = e.clientY;
-      state.selected = el;
-      for (const n of $("#layer").children) n.classList.toggle("on", n === d);
-      props();
-      d.setPointerCapture(e.pointerId);
-      d.onpointermove = m => {
-        const dx = (m.clientX - x) / PX, dy = (m.clientY - y) / PX;
-        if (resize) Object.assign(el.box, { w: Math.max(3, round(from.w + dx)), h: Math.max(3, round(from.h + dy)) });
-        else Object.assign(el.box, { x: round(from.x + dx), y: round(from.y + dy) });
-        place(d, el.box);
-      };
-      d.onpointerup = () => { d.onpointermove = null; props(); };
-    };
-    return d;
-  }));
-  if (!state.selected) props();
-}
-
-function props() {
-  const el = state.selected, box = $("#props");
-  if (!el) return box.replaceChildren("Seleziona un oggetto.");
-  const row = (label, node) => h("label", {}, label, node);
-  const input = (label, obj, key, type = "text") => {
-    const i = h("input", { type, step: "any" });
-    if (type === "checkbox") i.checked = obj[key]; else i.value = obj[key] ?? ""; // campi facoltativi (es. tinta piatta): vuoti, non "undefined"
-    i.onchange = () => {
-      obj[key] = type === "checkbox" ? i.checked : type === "number" ? Number(i.value) : i.value;
-      draw();
-    };
-    return row(label, i);
-  };
-  const ic = d => `<svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const ICON = { x: '<path d="M3 4v16M3 12h14M13 8l4 4-4 4"/>', y: '<path d="M4 3h16M12 3v14M8 13l4 4 4-4"/>',
-    w: '<path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/>', h: '<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/>' };
-  // valori affiancati su una riga, con icona (o lettera) al posto del nome
-  const pairRow = (...fields) => h("div", { className: "colrow" }, ...fields.map(([label, obj, key, icon]) => {
-    const l = input(label, obj, key, "number");
-    l.title = l.ariaLabel = label;
-    const mark = h("span", {}); mark.innerHTML = icon.startsWith("<") ? ic(icon) : icon;
-    l.replaceChildren(mark, l.lastChild);
-    return l;
-  }));
-  const choice = (label, obj, key, opts) => row(label, select(opts, obj[key], v => { obj[key] = v; draw(); props(); }));
-  const same = list => Object.fromEntries(list.map(v => [v, v]));
-  const fontRow = style => {
-    const s = select(same(state.me.fonts), style.font, v => { style.font = v; draw(); props(); });
-    const b = h("button", { type: "button", className: "fontpick", title: t("Scegli il font con l'anteprima") }, "Aa");
-    b.onclick = async () => { const f = await chooseFont(style.font); if (f) { style.font = f; draw(); props(); } };
-    return row("Font", h("span", { className: "fontsel" }, s, b));
-  };
-  const out = [h("p", {}, el.type === "counter" ? "Numeratore" : el.source)];
-  if (el.type !== "image") {
-    const area = h("textarea", { value: el.content });
-    area.oninput = () => { el.content = area.value; draw(); };
-    const fields = { "": "Inserisci campo…", numeratore: "numeratore",
-      ...Object.fromEntries((state.data?.meta.columns || []).map(c => [c.name, c.name])) };
-    const add = select(fields, "", name => {
-      if (!name) return;
-      area.setRangeText(`<<${name}>>`, area.selectionStart, area.selectionEnd, "end");
-      el.content = area.value; add.value = ""; draw();
-    });
-    out.push(row("Testo (<<campo>>)", add), area);
-  }
-  if (el.type !== "counter") out.push(row("Tipo", select(TYPES, el.type, v => {
-    el.type = v;
-    if (v === "barcode") el.box.h = Math.max(el.box.h, 15);
-    draw(); props();
-  })));
-  out.push(pairRow(["X mm", el.box, "x", ICON.x], ["Y mm", el.box, "y", ICON.y]),
-    pairRow(["Larghezza", el.box, "w", ICON.w], ["Altezza", el.box, "h", ICON.h]));
-  const textual = ["text", "number", "counter"].includes(el.type);
-  if (textual) {
-    out.push(fontRow(el.style), input("Dimensione (pt)", el.style, "size", "number"),
-      choice("Allineamento", el.style, "align", { left: "Sinistra", center: "Centro", right: "Destra" }),
-      choice("Se non entra", el, "overflow", { shrink: "Riduci", wrap: "A capo", error: "Segnala errore" }),
-      );
-  }
-  if (textual || el.type === "barcode") {
-    out.push(pairRow(...["C", "M", "Y", "K"].map((n, i) => [n + " %", el.style.cmyk, i, n])));
-    out.push(input("Tinta piatta (nome)", el.style, "spot"));
-  }
-  // formato numerico per ogni segnaposto del testo libero (colonne non numeriche comprese)
-  const placeholders = [...new Set([...el.content.matchAll(/<<([^<>]+)>>/g)].map(m => m[1].trim()))]
-    .filter(n => n !== "numeratore" && !(el.type === "number" && n === el.source)); // il numero principale ha i suoi controlli
-  for (const n of placeholders) {
-    const cur = el.formats?.[n];
-    const decimalIn = (state.data?.meta.columns || []).find(c => c.name === n)?.decimal_in || ",";
-    out.push(row(`<<${n}>> formato`, select(FORMATS, cur ? String(cur.decimals) : "", v => {
-      el.formats = { ...el.formats };
-      if (v === "") delete el.formats[n];
-      else el.formats[n] = { ...FORMAT_BASE, thousands: ".", decimals: Number(v), decimal_in: decimalIn };
-      draw(); props();
-    })));
-  }
-  if (el.type === "number") {
-    out.push(choice("Migliaia", el.format, "thousands", { "": "Nessuno", ".": "Punto", ",": "Virgola", " ": "Spazio" }),
-      choice("Decimale", el.format, "decimal", { ",": "Virgola", ".": "Punto" }),
-      input("N. decimali", el.format, "decimals", "number"),
-      choice("Decimale nel file", el.format, "decimal_in", { ",": "Virgola", ".": "Punto" }));
-  }
-  const counts = el.type !== "image" && el.content.includes("<<numeratore>>");
-  if (el.type === "number" || counts) out.push(input("Cifre minime (0001)", el.format, "pad", "number"));
-  if (counts) {
-    out.push(input("Inizio", el.counter, "start", "number"), input("Passo", el.counter, "step", "number"),
-      input("Ripeti per record", el.counter, "repeat", "number"),
-      choice("Migliaia", el.format, "thousands", { "": "Nessuno", ".": "Punto" }));
-  }
-  if (el.type === "barcode") out.push(choice("Simbologia", el, "symbology", same(state.me.barcodes)), input("Testo leggibile", el, "show_text", "checkbox"));
-  const del = h("button", {}, "Elimina oggetto");
-  del.onclick = () => { state.elements = state.elements.filter(e => e !== el); state.selected = null; draw(); };
-  box.replaceChildren(...out, del);
-}
-
-const payload = () => {
-  if (!state.pdf || !state.data) { toast("Carica PDF e dati"); throw new Error("incompleto"); }
-  return { pdf_id: state.pdf.id, data_id: state.data.id, images_id: state.images?.id, spec: { elements: state.elements } };
-};
-function editor() { $("#layer").hidden = false; $("#edit").hidden = true; }
-$("#edit").onclick = showPage;
-$("#preview").onclick = async () => {
-  const blob = await api("preview", { ...payload(), record: Number($("#record").value), page: pageNo() });
-  URL.revokeObjectURL($("#bg").src);
-  $("#bg").src = URL.createObjectURL(blob);
-  $("#layer").hidden = true; $("#edit").hidden = false;
-};
-$("#generate").onclick = async () => queued(await api("jobs", payload()));
-function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Esporta PDF"); refresh(); }
-
 $("#save").onclick = async () => {
   if (!state.pdf) return toast("Carica un PDF");
   const name = await ask("Nome del modello");
@@ -543,13 +325,28 @@ function vtDialog(info) {
 }
 $("#vtok").onclick = () => $("#vtdlg").close("ok");
 $("#vtcancel").onclick = () => $("#vtdlg").close();
+// Export normale: tutti i file del lavoro (una parte ogni N record) e il report .txt
+async function saveOutputs(id) {
+  const desk = window.pywebview?.api;
+  if (desk?.save_outputs) {
+    const r = await desk.save_outputs(id);
+    if (r.error) toast(r.error);
+    else if (r.saved) toast(`${r.files} file e report salvati in ${r.saved}` + (r.replaced ? ` (${r.replaced} sostituiti)` : ""));
+    return;
+  }
+  await loadAssets();
+  const meta = known.find(a => a.id === id)?.meta || {};
+  const ids = [id, ...(meta.parts || []).map(p => p.id)];
+  for (const pid of ids) h("a", { href: `/api/assets/${pid}/download`, download: "" }).click();
+  if (meta.report) h("a", { href: `/api/assets/${id}/report`, download: "" }).click();
+}
 async function exportPdf(id) {
   let info = {};
   try { info = await api(`vt/info?asset=${id}`); } catch { /* senza informazioni: PDF normale */ }
-  if (!info.eligible) return savePdf(id);
+  if (!info.eligible) return saveOutputs(id);
   const c = await vtDialog(info);
   if (!c) return;
-  if (!c.vt) return savePdf(id);
+  if (!c.vt) return saveOutputs(id);
   try {
     const r = await api("vt/export", { asset: id, columns: c.columns, profile: c.profile });
     if (r.warnings.length) toast(r.warnings.join(" · "));

@@ -95,6 +95,7 @@ class DeskApi:
     def __init__(self):
         self._picked: Path | None = None  # file scelto con pick_project: open_project apre solo quello
         self._last: Path | None = None    # ultimo lavoro aperto o salvato: proposto al salvataggio
+        self._outdir: Path | None = None  # ultima cartella di esportazione: riproposta
 
     def save_pdf(self, asset_id: str) -> dict:
         """Chiede dove salvare il PDF generato e lo copia lì."""
@@ -116,6 +117,42 @@ class DeskApi:
             logging.exception("salvataggio fallito")
             return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
         return {"saved": str(dest)}
+
+    def save_outputs(self, asset_id: str) -> dict:
+        """Esporta tutti i file del lavoro (una parte ogni N record) e il report .txt in una cartella scelta."""
+        import json
+        from . import db
+        try:
+            aid = str(uuid.UUID(str(asset_id)))
+        except ValueError:
+            return {"error": "Identificativo non valido"}
+        with db.tx("WORKER") as q:
+            r = q("SELECT name, path, meta FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
+        if not r:
+            return {"error": "File non più disponibile: generalo di nuovo"}
+        meta = r[0]["meta"] if isinstance(r[0]["meta"], dict) else json.loads(r[0]["meta"] or "{}")
+        files = [(r[0]["path"], r[0]["name"])]
+        with db.tx("WORKER") as q:
+            for part in meta.get("parts", []):
+                x = q("SELECT path FROM assets WHERE id=%s AND kind='output' AND path<>''", (str(part["id"]),))
+                if not x:
+                    return {"error": "Una parte del lavoro non è più disponibile: generalo di nuovo"}
+                files.append((x[0]["path"], part["name"]))
+        kw = {"directory": str(self._outdir)} if self._outdir else {}
+        folder = _dialog("FOLDER", **kw)
+        if not folder:
+            return {"cancelled": True}
+        self._outdir = folder
+        existing = [n for _, n in files if (folder / n).exists()]
+        try:
+            for src, name in files:
+                shutil.copyfile(src, folder / name)
+            if meta.get("report"):
+                (folder / meta.get("report_name", "report.txt")).write_text(meta["report"], encoding="utf-8")
+        except OSError as e:
+            logging.exception("esportazione fallita")
+            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
+        return {"saved": str(folder), "files": len(files), "replaced": len(existing)}
 
     def save_project(self, manifest: dict, name: str = "Lavoro") -> dict:
         """Salva il lavoro (.vdp: ZIP con impostazioni e file) dove sceglie l'utente."""

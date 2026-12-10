@@ -9,8 +9,7 @@ function openWizard() {
   step(1);
 }
 function step(n) {
-  $("#step1").hidden = n !== 1;
-  $("#step2").hidden = n !== 2;
+  for (const k of [1, 2, 3]) $("#step" + k).hidden = n !== k;
   for (const li of document.querySelectorAll(".steps li")) {
     li.className = Number(li.dataset.step) === n ? "now" : Number(li.dataset.step) < n ? "done" : "";
   }
@@ -32,7 +31,7 @@ async function receive(zone, file) {
     if (owner !== draft) return; // procedura annullata durante il caricamento
     draft[kind] = result;
     loadAssets();
-    kind === "pdf" ? step(2) : openJob();
+    kind === "pdf" ? step(2) : mapFields(result, () => { if (owner === draft) openJob(); });
   } catch { /* il messaggio è già mostrato da api() */ }
   finally { zone.classList.remove("busy"); }
 }
@@ -41,7 +40,9 @@ function openJob() {
   Object.assign(state, { pdf: draft.pdf, data: draft.data, images: null, elements: draft.elements, selected: null });
   $("#page").value = $("#record").value = 1;
   $("#wizard").hidden = true;
-  columns(); files(); showPage(); draw();
+  state.guides = { x: [], y: [] }; state.side = 0;
+  if (draft.output) state.output = draft.output;
+  columns(); files(); thumbs(); view("page"); schedule();
   const names = new Set(["numeratore", ...state.data.meta.columns.map(c => c.name)]);
   const missing = new Set(state.elements.flatMap(e => e.type === "image" ? [e.source]
     : [...(e.content || `<<${e.source || "numeratore"}>>`).matchAll(/<<([^<>]+)>>/g)].map(m => m[1].trim()))
@@ -91,7 +92,7 @@ $("#copies").onclick = async () => {
   if (!Number.isInteger(n) || n < 1) return;
   state.data = await uploadCopies(n);
   $("#record").value = 1;
-  columns(); files(); loadAssets();
+  columns(); files(); loadAssets(); schedule();
 };
 $("#wz-cancel").onclick = () => ($("#wizard").hidden = true);
 $("#wz-logout").onclick = () => $("#logout").click();
@@ -100,7 +101,7 @@ $("#newjob").onclick = () => (isDesk && (state.pdf || state.jobIds.length) ? clo
 let resizing;
 addEventListener("resize", () => {
   clearTimeout(resizing);
-  resizing = setTimeout(() => { if ($("#zoom").value === "fit" && !$("#main").hidden) { showPage(); draw(); } }, 200);
+  resizing = setTimeout(() => { if (ui.zoom === "fit" && !$("#app").hidden && state.pdf) refreshView(); }, 200);
 });
 
 // avvio: dopo il caricamento di tutti gli script

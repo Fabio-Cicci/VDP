@@ -8,12 +8,30 @@ Il nome è provvisorio. Le due applicazioni condividono piattaforma (accesso, cl
 
 Solo app desktop (macOS 13+, Windows): nessun server, nessun Docker. La versione web non è più mantenuta.
 
+## Flusso di lavoro
+
+1. **PDF**: tutte le box (MediaBox, CropBox, TrimBox, BleedBox, ArtBox) e la rotazione di ogni pagina restano nei metadati del lavoro. Le pagine ruotate sono accettate e restano ruotate nel PDF finale; le coordinate partono dall'angolo alto sinistro della pagina come appare.
+2. **Dati** (facoltativi): .xlsx, .csv, .txt, .xml (un elemento per record; DTD ed entità rifiutate). «Avanti senza dati» genera N copie per il solo numeratore.
+3. **Campi**: per ogni campo riconosciuto si sceglie se usarlo e il tipo (testo, numero, codice a barre, immagine), poi «Valida».
+4. **Editor**: barra sinistra (file con «Cambia», campi, Testo e Numeratore trascinabili, preflight), centro (vista Pagina/Foglio, anteprima del record, righelli con guide magnetiche, zoom, miniature delle pagine con doppio clic), barra destra (coordinate e attributi dell'oggetto; senza selezione: output ed esportazione). Le barre si comprimono. Ctrl/Cmd+C, V, X, D, Canc e frecce sugli oggetti.
+
+- **Testo**: font (programma, sistema, caricati, con finestra di prova), grassetto/corsivo dalla famiglia (stile mancante: avviso e stile più vicino), sottolineato, barrato, interlinea, spaziatura, maiuscole/minuscole/maiuscoletto, allineamento orizzontale (anche giustificato) e verticale, a capo automatico, riduzione automatica fino a una dimensione minima (6 pt), rotazione, sfondo.
+- **Numero**: caratteri minimi, separatore migliaia, decimali, colore dei negativi. **Numeratore**: inizio, incremento, ripetizione, ambito per record o per pagina, cifre, prefisso/suffisso; riparte a ogni lavoro.
+- **Codice a barre**: simbologia, testo leggibile, modulo fisso o adattato, modulo minimo (0,25 mm) con avviso, colore e sfondo.
+- **Immagine**: JPG, PNG, TIFF; contieni, riempi o ritaglia; allineamento, rotazione, bordo. Sotto 150 dpi errore, sotto 300 avviso; immagine mancante: avviso e oggetto vuoto.
+- **Colore**: CMYK (predefinito), RGB solo con avviso, tinta piatta come Separation.
+- **Preflight**: in tempo reale e su richiesta. Gli errori bloccano l'export (anche lato server), gli avvisi si accettano con «Prosegui» e finiscono nel report.
+- **Output**: standard, cut and stack (pile = pagine ÷ posizioni, bianche con avviso), n-up (rotazione 180° per righe alterne), punto metallico (un libretto per record, multiplo di 4 con bianche; «Segnatura» = fogli per fascicolo, 8 predefiniti, fascicoli in sequenza). Abbondanza e segni di taglio come in Impose. Vista Foglio con navigazione tra le facciate del primo file.
+- **Esportazione**: nome file con `{lavoro}`, `{numero}`, `{da}`, `{a}`; un file ogni 500 record (modificabile); report `.txt` con stato, record, pagine, file e avvisi accettati. Nel desktop i file e il report vanno nella cartella scelta. Il PDF/VT è disponibile per l'output standard in un solo file.
+
 ## Limiti attuali
 
 - Barcode: Code128, GS1-128, Code39, EAN-13/8, UPC-A, ITF, QR. Mancano DataMatrix, PDF417, Aztec (richiedono libzint).
 - I font non incorporati nel PDF caricato vengono segnalati all'upload con un font installato simile (tabella di equivalenze Arial→Arimo, Times→Tinos, Courier→Cousine, Calibri→Carlito, Cambria→Caladea, Georgia→Gelasio, Garamond→EB Garamond, Myriad→Source Sans; poi similarità del nome). Non bloccano il lavoro.
 - Font caricati dal titolare (solo .ttf, licenza che consente l'incorporamento) sono condivisi da tutta l'installazione, non per tenant: usare solo font di cui si possiede la licenza. Inclusi Arimo, Tinos, Cousine, Gelasio, EB Garamond, Carlito e Caladea (SIL OFL 1.1 o equivalente, metriche compatibili con Arial/Times/Courier/Georgia/Garamond/Calibri/Cambria), più i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
 - Tinte piatte come colore Separation con CMYK di riferimento; .xls non supportato.
+- Maiuscoletto simulato (maiuscole al 75%), non quello del font. L'anteprima del foglio riguarda il primo file della suddivisione.
+- Generare le abbondanze riscrive il PDF e ne appiattisce la rotazione: il preflight segnala le box cambiate rispetto all'import.
 - PDF/VT: struttura PDF/VT-1 (base PDF/X-4, DPart per record) non validata con un preflight commerciale: verificare prima dell'uso in produzione.
 - L'imposizione non è in questa app: sta in Impose. Qui resta solo il motore interno (`app/impose.py`, `app/pages.py`) per normalizzare i PDF caricati e generare le abbondanze.
 - Pagamenti non collegati; i limiti si cambiano nella tabella `plans`.

@@ -23,7 +23,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from . import auth, data, db, desktop_gate, engine, license_server, mailer, storage, vt
-from .impose import Impose, impose
+from .impose import Impose, impose, preview_geometry
 
 raster_lock = threading.Semaphore(1)  # 1 CPU, e PDFium non è thread-safe: una rasterizzazione alla volta
 
@@ -193,7 +193,7 @@ async def me(request):
                  "AND created_at>=date_trunc('month',now())")[0]["n"]
         space = q("SELECT coalesce(sum(bytes),0) AS n FROM assets")[0]["n"]
     return JSONResponse({"role": request.state.role, **plan, "used_pages": int(used),
-                         "used_storage": int(space), "fonts": engine.font_names(),
+                         "used_storage": int(space), "fonts": engine.font_names(), "font_info": engine.font_info(),
                          "barcodes": list(engine.BARCODES)})
 
 
@@ -212,20 +212,8 @@ async def invite(request):
 
 
 def normalize(path: Path, password: str = ""):
-    """Sblocca, appiattisce le pagine ruotate, conservando rifilo e fino a 20 mm di abbondanza."""
+    """Sblocca il PDF. Rotazione e box restano come nel file: l'editor lavora sulla pagina come appare."""
     engine.unlock(path, password)
-    try:
-        with Pdf.open(path) as pdf:
-            rotated = any(int(p.obj.get("/Rotate", 0)) % 360 for p in pdf.pages)
-    except Exception as e:
-        raise engine.RenderError("PDF illeggibile o protetto") from e
-    if rotated:
-        flat = path.with_suffix(".flat.pdf")
-        try:
-            impose(path, flat, Impose(mode="none", bleed=20, marks=False))
-            flat.replace(path)
-        finally:
-            flat.unlink(missing_ok=True)
 
 
 def inspect(kind: str, path: Path, name: str, password: str = "") -> dict:
@@ -236,7 +224,9 @@ def inspect(kind: str, path: Path, name: str, password: str = "") -> dict:
             f"Font non incorporato: {f['name']}" + (f" → suggerito {f['suggestion']['font']}" if f.get("suggestion") else "")
             for f in fonts if not f["embedded"]
         ]
-        return {"pages": engine.check_pdf(path), "fonts": fonts, "warnings": warnings}
+        pages = engine.check_pdf(path)
+        # box e rotazione dell'import: il preflight le confronta con il file dopo ogni riscrittura
+        return {"pages": pages, "source": pages, "fonts": fonts, "warnings": warnings}
     if kind == "data":
         return data.analyze(path.read_bytes(), name)
     if not zipfile.is_zipfile(path):
@@ -262,7 +252,7 @@ async def upload(request):
         name = Path(f.filename).name
         password = str(form.get("password", ""))[:200]  # solo PDF protetti; non viene salvata
         if kind == "data":
-            suffix = Path(name).suffix.lower() if Path(name).suffix.lower() in (".csv", ".txt", ".xlsx") else ""
+            suffix = Path(name).suffix.lower() if Path(name).suffix.lower() in data.EXTENSIONS else ""
         path = storage.new_path(request.state.tenant, suffix)
         with path.open("wb") as out:
             while chunk := await f.read(1 << 20):
@@ -276,15 +266,22 @@ async def upload(request):
     return JSONResponse({"id": aid, "name": name, "meta": meta})
 
 
-def vt_origin(t, output_id):
-    """Lavoro di dati variabili che ha prodotto l'output; altrimenti errore."""
+def vt_part(t, output_id) -> tuple[dict, dict]:
+    """Lavoro d'origine e file di output (una parte): il PDF/VT vale per pagine non imposte."""
+    a = asset(t, output_id, "output")
+    if a["meta"].get("imposed"):
+        fail("Il PDF/VT è disponibile solo per l'output standard, non imposto", 409)
+    if a["meta"].get("parts"):
+        fail("Il PDF/VT richiede un solo file: aumenta i record per file", 409)
     with db.tx("API", t) as q:
         job = q("SELECT * FROM jobs WHERE output_id=%s", (as_uuid(output_id),))
+        if not job:  # parti successive: il lavoro punta alla prima, che le elenca
+            job = [j for j in q("SELECT * FROM jobs WHERE kind='vdp' AND output_id IS NOT NULL")
+                   if any(str(p["id"]) == str(a["id"]) for p in
+                          (asset(t, j["output_id"], "output")["meta"].get("parts") or []))]
     if not job:
         fail("Lavoro non trovato", 404)
-    if job[0]["kind"] != "vdp":
-        fail("Il PDF/VT è disponibile solo per documenti creati con dati variabili", 409)
-    return job[0]
+    return job[0], a
 
 
 def vt_columns(t, vdp):
@@ -302,7 +299,7 @@ async def vt_info(request):
     t = request.state.tenant
     out = request.query_params.get("asset")
     try:
-        vdp = vt_origin(t, out)
+        vdp, _ = vt_part(t, out)
     except HTTPException as e:
         if e.status_code == 409:
             return JSONResponse({"eligible": False})
@@ -321,16 +318,16 @@ async def vt_info(request):
 async def vt_export(request):
     t = request.state.tenant
     b = await body(request)
-    vdp = vt_origin(t, b.get("asset"))
-    out_asset = asset(t, b.get("asset"), "output")
+    vdp, out_asset = vt_part(t, b.get("asset"))
     cols, rows = await run_in_threadpool(vt_columns, t, vdp)
     chosen = [c for c in (b.get("columns") or []) if isinstance(c, str)][: vt.MAX_COLUMNS]
     choice = str(b.get("profile") or "auto")
     src = asset(t, vdp["input_id"], "pdf", "output")
     if rows is None:
         fail("I dati di origine non sono più disponibili: genera di nuovo il PDF")
-    records = len(rows)
-    per_record = vdp["pages"] // records
+    per_record = vdp["pages"] // len(rows)
+    first = int(out_asset["meta"].get("first", 1))
+    records = int(out_asset["meta"].get("last", len(rows))) - first + 1  # record di questa parte
 
     def run():
         if choice == "auto":
@@ -343,7 +340,8 @@ async def vt_export(request):
         idx = [cols.index(c) for c in keys]
 
         def record_dpm(r):
-            return {"Record": r + 1, **{keys[c]: rows[r][i] for c, i in zip(keys, idx)}}
+            g = first - 1 + r
+            return {"Record": g + 1, **{keys[c]: rows[g][i] for c, i in zip(keys, idx)}}
 
         leaves = [{"start": r * per_record, "end": (r + 1) * per_record - 1, "dpm": record_dpm(r)} for r in range(records)]
         dst = storage.new_path(t, ".pdf")
@@ -471,6 +469,14 @@ def rasterize_range(pdf: Path, first: int, last: int, dpi: int) -> list[bytes]:
             doc.close()
 
 
+def dpi_of(value, default=150) -> int:
+    """Risoluzione dell'anteprima: bassa per le miniature, mai oltre 300."""
+    try:
+        return max(18, min(300, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
 def page_number(value) -> int:
     try:
         return max(1, int(value))
@@ -481,8 +487,9 @@ def page_number(value) -> int:
 @private
 async def page_png(request):
     a = asset(request.state.tenant, request.path_params["id"], "pdf", "output")
+    dpi = dpi_of(request.query_params.get("dpi"))
     try:
-        png = await run_in_threadpool(rasterize, Path(a["path"]), page_number(request.path_params["page"]))
+        png = await run_in_threadpool(rasterize, Path(a["path"]), page_number(request.path_params["page"]), dpi)
     except RasterError:
         fail("Anteprima non disponibile")
     return Response(png, media_type="image/png")
@@ -510,6 +517,7 @@ async def preview(request):
     spec = parse_spec(b.get("spec"))
     pdf, table, zipped = inputs(request.state.tenant, b)
     index, page = page_number(b.get("record")) - 1, page_number(b.get("page"))
+    dpi = dpi_of(b.get("dpi"))
 
     def run():
         cols, rows = data.read_table(Path(table["path"]).read_bytes(), table["name"])
@@ -518,7 +526,7 @@ async def preview(request):
             out = Path(td) / "o.pdf"
             engine.render(Path(pdf["path"]), spec, cols, [rows[i]], out,
                           Path(zipped["path"]) if zipped else None, first_index=i)
-            return rasterize(out, page)
+            return rasterize(out, page, dpi)
 
     try:
         return Response(await run_in_threadpool(run), media_type="image/png")
@@ -586,7 +594,7 @@ async def bleed(request):
 
     def run():
         impose(Path(src["path"]), path, params)
-        return {"pages": engine.check_pdf(path)}
+        return {"pages": engine.check_pdf(path), "source": src["meta"].get("source", src["meta"]["pages"])}
 
     try:
         meta = await guarded(run)
@@ -609,12 +617,114 @@ async def jobs(request):
     b = await body(request)
     spec = parse_spec(b.get("spec"))
     pdf, table, zipped = inputs(t, b)
+    output = parse_output(b.get("output"))
+    found = await guarded(lambda: check_job(pdf, table, zipped, spec, output))
+    if found["errors"]:  # gli errori del preflight bloccano l'export anche se l'interfaccia è aggirata
+        fail("Preflight: " + "; ".join(found["errors"][:5]))
     with db.tx("API", t) as q:  # il modello viene congelato insieme al lavoro
         tid = q("INSERT INTO templates(tenant_id,name,pdf_id,spec) VALUES (%s,%s,%s,%s::jsonb) RETURNING id",
                 (t, f"job {pdf['name']}"[:100], pdf["id"], spec.model_dump_json()))[0]["id"]
-    params = {"spec": spec.model_dump(), "images_id": str(zipped["id"]) if zipped else None}
+    try:
+        split = max(1, min(100_000, int(b.get("split") or SPLIT)))
+    except (TypeError, ValueError):
+        fail("Suddivisione non valida")
+    params = {"spec": spec.model_dump(), "images_id": str(zipped["id"]) if zipped else None,
+              "output": output.model_dump() if output else None, "split": split,
+              "name": str(b.get("name") or "")[:150],
+              "accepted": [str(w)[:500] for w in (b.get("accepted") or [])][:200]}
     pages = table["meta"]["records"] * len(pdf["meta"]["pages"])
     return JSONResponse({"id": enqueue(t, "vdp", pdf["id"], pages, params, tid, table["id"])})
+
+
+SPLIT = 500  # record per file
+
+
+def parse_output(raw) -> Impose | None:
+    """Layout di output: None per il PDF standard (pagine come il modello)."""
+    if not raw or raw.get("mode", "none") == "none":
+        return None
+    if raw.get("mode") not in ("cut_stack", "nup", "saddle"):
+        fail("Tipo di output non valido")
+    try:
+        return Impose.model_validate({k: v for k, v in raw.items() if k != "record_pages"})
+    except ValidationError as e:
+        err = e.errors()[0]
+        fail(f"Output non valido: {'.'.join(map(str, err['loc']))}: {err['msg']}")
+
+
+def check_job(pdf, table, zipped, spec, output: Impose | None, split: int = SPLIT) -> dict:
+    """Preflight completo: oggetti e dati record per record, box del PDF, layout di output."""
+    cols, rows = data.read_table(Path(table["path"]).read_bytes(), table["name"])
+    pages = pdf["meta"]["pages"]
+    current = engine.check_pdf(Path(pdf["path"]))
+    r = engine.preflight(current, spec, cols, rows, Path(zipped["path"]) if zipped else None)
+    r["warnings"] += [f"Box cambiate rispetto all'import: {m}"
+                      for m in engine.box_changes(pdf["meta"].get("source", pages), current)]
+    if output:
+        per = len(current)
+        o = output.model_copy(update={"record_pages": per})
+        trim = current[0]["trim"]
+        if any(abs(p["trim"][2] - trim[2]) > 0.5 or abs(p["trim"][3] - trim[3]) > 0.5 for p in current):
+            r["errors"].append("Pagine di formato diverso: l'imposizione richiede un formato unico")
+        try:
+            geo = preview_geometry(min(len(rows), split) * per, trim[2], trim[3], o, 0)
+            r["warnings"] += geo["warnings"]
+            r["info"]["sheets"] = geo["sides"]
+        except engine.RenderError as e:
+            r["errors"].append(str(e))
+        bleed = current[0]["bleed"]
+        if o.bleed and min(trim[0] - bleed[0], trim[1] - bleed[1]) < o.bleed - 0.05:
+            r["warnings"].append("Il PDF non contiene tutta l'abbondanza richiesta: verrà presa dal contenuto oltre il rifilo")
+    r["info"]["files"] = -(-len(rows) // split)
+    return r
+
+
+@private
+async def preflight(request):
+    b = await body(request)
+    spec = parse_spec(b.get("spec"))
+    pdf, table, zipped = inputs(request.state.tenant, b)
+    output = parse_output(b.get("output"))
+    try:
+        split = max(1, min(100_000, int(b.get("split") or SPLIT)))
+    except (TypeError, ValueError):
+        split = SPLIT
+    return JSONResponse(await guarded(lambda: check_job(pdf, table, zipped, spec, output, split)))
+
+
+@private
+async def sheet(request):
+    """Geometria di una facciata imposta, per l'anteprima del foglio nell'editor."""
+    b = await body(request)
+    pdf = asset(request.state.tenant, b.get("pdf_id"), "pdf")
+    table = asset(request.state.tenant, b.get("data_id"), "data")
+    output = parse_output(b.get("output")) or Impose(mode="none", marks=False)
+    pages = pdf["meta"]["pages"]
+    try:
+        split = max(1, min(100_000, int(b.get("split") or SPLIT)))
+        side = max(0, int(b.get("side") or 0))
+    except (TypeError, ValueError):
+        fail("Parametri non validi")
+    records = min(table["meta"]["records"], split)  # il foglio riguarda il primo file
+    o = output.model_copy(update={"record_pages": len(pages)})
+    trim = pages[0]["trim"]
+    geo = await guarded(lambda: preview_geometry(records * len(pages), trim[2], trim[3], o, side))
+    for s in geo["slots"]:  # pagina globale → record e pagina del modello
+        if s["page"] is not None:
+            s["record"], s["page"] = divmod(s["page"], len(pages))
+            s["record"] += 1
+            s["page"] += 1
+    return JSONResponse({**geo, "records": records, "trim": trim, "page": [pages[0]["w"], pages[0]["h"]]})
+
+
+@private
+async def report(request):
+    a = asset(request.state.tenant, request.path_params["id"], "output")
+    text = a["meta"].get("report")
+    if not text:
+        fail("Report non disponibile", 404)
+    return Response(text, media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{a["meta"].get("report_name", "report.txt")}"'})
 
 
 @private
@@ -663,6 +773,9 @@ app = Starlette(
         Route("/api/assets", assets),
         Route("/api/assets/{id}/page/{page}", page_png),
         Route("/api/assets/{id}/download", download),
+        Route("/api/assets/{id}/report", report),
+        Route("/api/preflight", preflight, methods=["POST"]),
+        Route("/api/sheet", sheet, methods=["POST"]),
         Route("/api/preview", preview, methods=["POST"]),
         Route("/api/templates", templates, methods=["GET", "POST"]),
         Route("/api/jobs", jobs, methods=["GET", "POST"]),
