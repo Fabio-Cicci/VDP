@@ -4,46 +4,14 @@ Applicazione per la stampa a **dati variabili** (PDF base + Excel/CSV → PDF co
 Fa parte della stessa famiglia di prodotti di **Impose** (repository `Fabio-Cicci/Impose`), che si occupa dell'imposizione e della gestione delle pagine.
 Il nome è provvisorio. Le due applicazioni condividono piattaforma (accesso, clienti, licenze, quote, font, app desktop) e sono ora codice separato: ciascuna ha il proprio repository, test e build.
 
-## Installazione (VPS Linux con Docker, dominio puntato al server)
+## Distribuzione
 
-```sh
-cat > .env <<EOF
-DOMAIN=vdp.tuodominio.it
-SECRET_KEY=$(openssl rand -hex 32)
-POSTGRES_PASSWORD=$(openssl rand -hex 24)
-DB_PASSWORD=$(openssl rand -hex 24)
-GMAIL_USER=tuoindirizzo@gmail.com
-GMAIL_APP_PASSWORD=xxxxxxxxxxxxxxxx   # password per le app di Google (verifica in due passaggi)
-EOF
-chmod 600 .env
-mkdir -p fonts            # TTF aggiuntivi
-docker compose up -d --build
-docker compose exec api python -m app.admin cliente@esempio.it   # primo invito
-```
-
-Con 2 GB di RAM aggiungere 2-4 GB di swap.
-
-## Aggiornare un'installazione esistente
-
-Eseguire una volta (idempotente) sul database `vdp`:
-
-```sh
-psql -U postgres -d vdp -v ON_ERROR_STOP=1 -f db/migrations/002_licenze_reset.sql
-```
-
-Crea `password_resets` (recupero password) e le tabelle `licenses` e `activations` (licenze desktop).
-
-## Backup
-
-```sh
-docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `files`
-```
+Solo app desktop (macOS 13+, Windows): nessun server, nessun Docker. La versione web non è più mantenuta.
 
 ## Limiti attuali
 
 - Barcode: Code128, GS1-128, Code39, EAN-13/8, UPC-A, ITF, QR. Mancano DataMatrix, PDF417, Aztec (richiedono libzint).
 - I font non incorporati nel PDF caricato vengono segnalati all'upload con un font installato simile (tabella di equivalenze Arial→Arimo, Times→Tinos, Courier→Cousine, Calibri→Carlito, Cambria→Caladea, Georgia→Gelasio, Garamond→EB Garamond, Myriad→Source Sans; poi similarità del nome). Non bloccano il lavoro.
-- Docker e il driver psycopg reale non sono ancora stati provati: fare un collaudo sul VPS.
 - Font caricati dal titolare (solo .ttf, licenza che consente l'incorporamento) sono condivisi da tutta l'installazione, non per tenant: usare solo font di cui si possiede la licenza. Inclusi Arimo, Tinos, Cousine, Gelasio, EB Garamond, Carlito e Caladea (SIL OFL 1.1 o equivalente, metriche compatibili con Arial/Times/Courier/Georgia/Garamond/Calibri/Cambria), più i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
 - Tinte piatte come colore Separation con CMYK di riferimento; .xls non supportato.
 - PDF/VT: struttura PDF/VT-1 (base PDF/X-4, DPart per record) non validata con un preflight commerciale: verificare prima dell'uso in produzione.
@@ -56,8 +24,7 @@ docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `fil
 
 ## Test
 
-`sh tests/run.sh` (richiede PostgreSQL 16 locale, poppler-utils, Playwright).
-Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
+`sh tests/run.sh` (SQLite, poppler-utils, Playwright).
 
 ## Licenze desktop
 

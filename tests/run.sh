@@ -1,9 +1,9 @@
 #!/bin/sh
-# Suite completa. DB_BACKEND=sqlite la esegue sul backend desktop (nessun PostgreSQL).
+# Suite completa sul backend desktop (SQLite).
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
-BACKEND=${DB_BACKEND:-postgres}
+BACKEND=sqlite
 cp -r "$SRC/app" "$SRC/static" "$SRC/db" "$SRC/tests" "$SRC/fonts-ofl" "$T/"
 cd "$T"
 export FONT_UPLOAD_DIR="$T/fontsup"
@@ -17,20 +17,6 @@ mkdir -p "$OUT"
 if [ "$BACKEND" = sqlite ]; then
   export DB_BACKEND=sqlite DB_PATH="$T/vdp.sqlite3"
   trap 'kill $API $WORKER 2>/dev/null || true' EXIT
-else
-  B=/usr/lib/postgresql/16/bin
-  if [ "$(id -u)" = 0 ]; then mkdir pg; chown postgres pg; chmod 755 "$T"; R="runuser -u postgres --"; else mkdir pg; R=""; fi
-  $R $B/initdb -D "$T/pg/db" -U postgres -E UTF8 --locale=C >/dev/null 2>&1
-  $R $B/pg_ctl -D "$T/pg/db" -o "-p 55432 -k $T/pg -c listen_addresses=''" -l "$T/pg/log" -w start >/dev/null
-  trap 'kill $API $WORKER 2>/dev/null || true; $R $B/pg_ctl -D "$T/pg/db" stop >/dev/null 2>&1 || true' EXIT
-  PSQL="psql -h $T/pg -p 55432 -U postgres -q -v ON_ERROR_STOP=1"
-  $PSQL -d postgres -c "CREATE DATABASE vdp"
-  $PSQL -d vdp -f db/schema.sql
-  POSTGRES_USER=postgres POSTGRES_DB=vdp DB_PASSWORD=abc123 PGHOST="$T/pg" PGPORT=55432 sh db/logins.sh
-  for r in api auth worker; do
-    U=$(echo $r | tr a-z A-Z)
-    export ${U}_DSN="host=$T/pg port=55432 dbname=vdp user=vdp_$r password=abc123"
-  done
 fi
 
 python3 -m uvicorn app.main:app --port 8765 --log-level warning >"$T/api.log" 2>&1 & API=$!
