@@ -188,7 +188,7 @@ body.readonly #app > *:not(header):not(#license) { opacity: .75; }
 /* desktop: un solo lavoro, niente elenchi di modelli e sequenze salvati */
 body.desk .multi { display: none !important; }
 button.link { background: none; border: 0; padding: 0 4px; cursor: pointer; font: inherit; font-size: 13px; }
-#wz-nodata input { width: 90px; margin: 0 6px }
+#recshow { width: 70px; text-align: center }
 #copies { margin: 0 0 10px }
 /* Apri/Salva lavoro: solo nell'app desktop (dialoghi di sistema) */
 body:not(.desk) .deskonly { display: none !important; }
@@ -328,6 +328,7 @@ summary:has(.flag) { display: flex; align-items: center; gap: 6px }
 #strip figcaption { font-size: 10.5px; color: var(--mute) }
 nav .tog { border: 1px solid transparent; color: var(--mute) }
 nav .tog.on { color: var(--accent); background: var(--panel2); border-color: var(--accent) }
+nav .tog.half { border-style: dashed }
 nav .icon { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px }
 nav .sep { width: 1px; height: 22px; background: var(--line) }
 nav .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden }

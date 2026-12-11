@@ -9,7 +9,7 @@ const DEFAULT_OUTPUT = { mode: "none", sheet_w: 320, sheet_h: 450, cols: 2, rows
   signature: false, sheets: 8, bleed: 0, marks: true, mark_length: 5, mark_offset: 3, mark_width: 0.25 };
 Object.assign(state, { output: { ...DEFAULT_OUTPUT }, export: { name: "{lavoro}_{numero}", split: 500 },
   guides: { x: [], y: [] }, view: "page", side: 0 });
-const ui = { zoom: "fit", rulers: false, magnet: true, trim: true, preview: false, clip: null, check: null };
+const ui = { zoom: "fit", rulers: false, magnet: 0, trim: true, preview: false, clip: null, check: null };
 
 const round = v => Math.round(v * 10) / 10;
 const place = (d, b) => Object.assign(d.style, { left: b.x * PX + "px", top: b.y * PX + "px", width: b.w * PX + "px", height: b.h * PX + "px" });
@@ -37,6 +37,7 @@ function files() {
   $("#copies").hidden = state.data?.name !== COPIES; // dati generati: si cambia solo il numero di copie
   $("#remap").hidden = !state.data || state.data.name === COPIES;
   $("#pdfname").textContent = state.pdf?.name || "—";
+  recShow();
   $("#dataname").textContent = state.data ? `${state.data.name === COPIES ? "Copie" : state.data.name} (${state.data.meta.records} record)` : "—";
   $("#imgname").textContent = state.images?.name || "—";
   const p = state.pdf?.meta.pages[0];
@@ -114,7 +115,17 @@ function toggle(btn, key, after) {
   };
 }
 toggle("#rulers", "rulers", () => showPage());
-toggle("#magnet", "magnet", () => {});
+// guide: 0 nascoste, 1 visibili, 2 visibili e magnetiche
+const MAGNET = ["Guide: spente. Clic per mostrarle", "Guide: visibili. Clic per renderle magnetiche", "Guide magnetiche: gli oggetti si agganciano a guide, rifilo e bordi. Clic per spegnerle"];
+function applyMagnet() {
+  const b = $("#magnet");
+  b.classList.toggle("on", ui.magnet > 0); b.classList.toggle("half", ui.magnet === 1);
+  b.setAttribute("aria-pressed", ui.magnet === 2 ? "true" : ui.magnet === 1 ? "mixed" : "false");
+  b.title = MAGNET[ui.magnet];
+  $("#guides").hidden = ui.preview || !ui.magnet;
+}
+$("#magnet").onclick = () => { ui.magnet = (ui.magnet + 1) % 3; applyMagnet(); };
+applyMagnet();
 toggle("#trimtog", "trim", () => showPage());
 
 function showPage() {
@@ -204,7 +215,7 @@ function snapLines(el) {
   return { xs, ys };
 }
 function snap(value, size, lines) {
-  if (!ui.magnet) return value;
+  if (ui.magnet < 2) return value;
   const tol = 6 / PX;
   let best = null;
   for (const off of [0, size / 2, size]) {
@@ -233,7 +244,7 @@ $("#stage").ondrop = e => {
     box: { x: round((e.clientX - r.left) / PX), y: round((e.clientY - r.top) / PX), w: size[0], h: size[1] },
     style: { font, size: 11, cmyk: [0, 0, 0, 100], align: "left", valign: "top", min_size: 6, leading: 1.2 },
     format: { thousands: type === "number" ? "." : "", decimal: ",", decimals: 2, decimal_in: col?.decimal_in || ",", pad: type === "counter" ? 4 : 0, prefix: "", suffix: "" },
-    counter: { start: 1, step: 1, repeat: 1, scope: "record" }, symbology: col?.symbology || "code128", show_text: true,
+    counter: { start: 1, end: state.data?.meta.records, step: 1, repeat: 1, scope: "record" }, symbology: col?.symbology || "code128", show_text: true,
     overflow: "shrink", wrap: false, rotate: 0, fit: "contain", border: 0, module: 0, min_module: 0.25,
   };
   state.elements.push(el);
@@ -327,6 +338,21 @@ function input(label, obj, key, type = "text", extra = {}) {
     changed(); if (type === "checkbox") props();
   };
   return row(label, i);
+}
+// senza file dati le copie sono il numero di valori tra inizio e fine del numeratore
+function counterInput(label, el, key, extra) {
+  const r = input(label, el.counter, key, "number", extra), i = r.lastChild, apply = i.onchange;
+  i.onchange = () => { apply(); syncCopies(el.counter); };
+  return r;
+}
+async function syncCopies({ start, end, step, repeat }) {
+  if (state.data?.name !== COPIES || !Number.isFinite(end)) return;
+  const n = (Math.floor((end - start) / step) + 1) * repeat;
+  if (!Number.isInteger(n) || n < 1 || n > 100000) return toast("Valore finale non valido: servono da 1 a 100000 copie");
+  if (n === state.data.meta.records) return;
+  state.data = await uploadCopies(n);
+  if (Number($("#record").value) > n) $("#record").value = 1;
+  columns(); files(); loadAssets(); schedule();
 }
 function choice(label, obj, key, opts, after = props) {
   return row(label, select(opts, obj[key], v => { obj[key] = /^-?\d+(\.\d+)?$/.test(v) && typeof obj[key] === "number" ? Number(v) : v; changed(); after(); }));
@@ -431,7 +457,7 @@ function props() {
     out.push(h("h3", {}, "Carattere"), fontRow(st),
       flags(st, [["bold", "Grassetto", "<b>B</b>"], ["italic", "Corsivo", "<i>I</i>"], ["underline", "Sottolineato", "<u>U</u>"], ["strike", "Barrato", "<s>S</s>"]]),
       input("Dimensione (pt)", st, "size", "number", { min: 1 }), input("Interlinea (× dimensione)", st, "leading", "number", { min: 0.5, step: 0.05 }),
-      input("Spaziatura (‰ em)", st, "tracking", "number", { step: 10 }),
+      input("Spaziatura (pt)", st, "tracking", "number", { step: 0.1, min: -20, max: 100 }),
       choice("Maiuscole", st, "case", { none: "Come nel testo", upper: "MAIUSCOLE", lower: "minuscole", smallcaps: "Maiuscoletto" }),
       h("h3", {}, "Paragrafo"), seg(st, "align", ALIGN), seg(st, "valign", VALIGN),
       input("A capo automatico", el, "wrap", "checkbox"),
@@ -477,8 +503,8 @@ function props() {
   }
   const counts = el.type !== "image" && el.content.includes("<<numeratore>>");
   if (counts) {
-    out.push(h("h3", {}, "Numeratore"), input("Valore iniziale", el.counter, "start", "number"), input("Incremento", el.counter, "step", "number"),
-      input("Ripeti per record", el.counter, "repeat", "number", { min: 1 }),
+    out.push(h("h3", {}, "Numeratore"), counterInput("Valore iniziale", el, "start"), counterInput("Valore finale", el, "end"), counterInput("Incremento", el, "step", { min: 1 }),
+      counterInput("Ripeti per record", el, "repeat", { min: 1 }),
       choice("Ambito", el.counter, "scope", { record: "Un numero per record", page: "Un numero per pagina" }),
       input("Cifre minime (0001)", el.format, "pad", "number", { min: 0 }),
       choice("Migliaia", el.format, "thousands", { "": "Nessuno", ".": "Punto" }),
@@ -581,12 +607,26 @@ function setPreview(on) {
   ui.preview = on;
   $("#preview").classList.toggle("on", on);
   $("#preview").setAttribute("aria-pressed", on);
-  $("#layer").hidden = $("#guides").hidden = on;
+  $("#layer").hidden = on; applyMagnet();
   $("#edit").hidden = !on;
   if (on) previewRecord().catch(() => setPreview(false)); else showPage();
 }
 $("#preview").onclick = () => (state.view === "sheet" ? sheetView() : setPreview(!ui.preview));
 $("#edit").onclick = () => setPreview(false);
+const recValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+Object.defineProperty($("#record"), "value", { get() { return recValue.get.call(this); }, set(v) { recValue.set.call(this, v); recShow(); } });
+const recTotal = () => state.data?.meta.records || 1;
+function recShow() { $("#recshow").value = `${Number($("#record").value) || 1}/${recTotal()}`; }
+function recGo(n) {
+  n = Math.min(recTotal(), Math.max(1, Math.trunc(n) || 1));
+  $("#record").value = n;
+  $("#record").onchange();
+}
+$("#rprev").onclick = () => recGo(Number($("#record").value) - 1);
+$("#rnext").onclick = () => recGo(Number($("#record").value) + 1);
+$("#recshow").onfocus = e => { e.target.value = $("#record").value; e.target.select(); };
+$("#recshow").onblur = recShow;
+$("#recshow").onkeydown = e => { if (e.key === "Enter") { recGo(Number(e.target.value)); e.target.blur(); } };
 $("#record").onchange = () => { if (ui.preview) previewRecord(); if (state.view === "sheet") sheetView(); };
 function editor() { setPreview(false); }
 

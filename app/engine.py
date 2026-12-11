@@ -86,7 +86,7 @@ class Style(BaseModel):
     underline: bool = False
     strike: bool = False
     leading: float = Field(1.2, ge=0.5, le=5)  # interlinea, multiplo della dimensione
-    tracking: float = Field(0, ge=-200, le=1000)  # millesimi di em
+    tracking: float = Field(0, ge=-20, le=100)  # punti tipografici tra i caratteri
     case: Literal["none", "upper", "lower", "smallcaps"] = "none"
     min_size: float = Field(6, gt=1, le=500)  # riduzione automatica fino a qui
     background: bool = False
@@ -107,6 +107,7 @@ class Format(BaseModel):
 
 class Counter(BaseModel):
     start: int = 1
+    end: int | None = None  # ultimo numero atteso: con dati generati fissa le copie, altrimenti è un controllo
     step: int = 1
     repeat: int = Field(1, ge=1)  # record consecutivi con lo stesso numero
     scope: Literal["record", "page"] = "record"  # un numero per record o per pagina
@@ -467,7 +468,7 @@ class TextLayout(NamedTuple):
 
 
 def _measure(text: str, font: str, size: float, style: Style) -> float:
-    track = style.tracking * size / 1000
+    track = style.tracking
     return sum(pdfmetrics.stringWidth(t, font, s) for t, s in _runs(text, size, style.case)) + track * len(text)
 
 
@@ -527,7 +528,7 @@ def _draw_text(c, el: Element, text: str, w: float, h: float, ink=None):
     ink = ink or _ink(st)
     c.setFillColor(ink)
     c.setStrokeColor(ink)
-    track = st.tracking * size / 1000
+    track = st.tracking
     for line, last in lay.lines:
         width = _measure(line, font, size, st)
         spaces = line.count(" ")
@@ -1007,6 +1008,10 @@ def preflight(pages: list[dict], spec: Spec, columns: list[str], rows: list[list
                 err.add(f"{label}: invade l'abbondanza, oltre il rifilo")
         if el.style.color_mode == "rgb" and el.type != "image":
             warn.add(f"{label}: colore RGB, in stampa va usato CMYK")
+        if el.type == "counter" and el.counter.end is not None and rows and el.counter.scope == "record":
+            last = counter_value(el, len(rows) - 1)
+            if (last - el.counter.end) * el.counter.step > 0:
+                warn.add(f"{label}: l'ultimo numero ({last}) supera il valore finale {el.counter.end}")
         if el.type in ("text", "number", "counter"):
             if el.style.font not in fonts():
                 err.add(f"{label}: font non disponibile {el.style.font!r}")

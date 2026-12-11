@@ -11,7 +11,7 @@ Solo app desktop (macOS 13+, Windows): nessun server, nessun Docker. La versione
 ## Flusso di lavoro
 
 1. **PDF**: tutte le box (MediaBox, CropBox, TrimBox, BleedBox, ArtBox) e la rotazione di ogni pagina restano nei metadati del lavoro. Le pagine ruotate sono accettate e restano ruotate nel PDF finale; le coordinate partono dall'angolo alto sinistro della pagina come appare.
-2. **Dati** (facoltativi): .xlsx, .csv, .txt, .xml (un elemento per record; DTD ed entità rifiutate). «Avanti senza dati» genera N copie per il solo numeratore.
+2. **Dati** (facoltativi): .xlsx, .csv, .txt, .xml (un elemento per record; DTD ed entità rifiutate). «Avanti senza dati» crea una sola copia: il numero di copie segue il valore iniziale e finale del numeratore.
 3. **Campi**: per ogni campo riconosciuto si sceglie se usarlo e il tipo (testo, numero, codice a barre, immagine), poi «Valida».
 4. **Editor**: barra sinistra (file con «Cambia», campi, Testo e Numeratore trascinabili, preflight), centro (vista Pagina/Foglio, anteprima del record, righelli con guide magnetiche, zoom, miniature delle pagine con doppio clic), barra destra (coordinate e attributi dell'oggetto; senza selezione: output ed esportazione). Le barre si comprimono. Ctrl/Cmd+C, V, X, D, Canc e frecce sugli oggetti.
 

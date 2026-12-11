@@ -582,7 +582,7 @@ def test_rotated_pages_kept_with_visual_coordinates(tmp_path, angle):
 def test_text_styles_and_shrink(tmp_path):
     base = dict(type="text", source="a", box={"x": 5, "y": 5, "w": 40, "h": 8})
     el = Element(**element(**base, style={"font": "Arimo-Regular", "size": 30, "bold": True, "italic": True,
-                                         "underline": True, "case": "smallcaps", "tracking": 50}))
+                                         "underline": True, "case": "smallcaps", "tracking": 1.5}))
     assert engine.face_for("Arimo-Regular", True, True) == ("Arimo-BoldItalic", True)
     assert engine.face_for("DejaVuSans", False, True) == ("DejaVuSans", False)  # corsivo assente: avviso
     lay = engine.layout_text(el, "Testo lungo da ridurre", 40 * MM, 8 * MM, "Arimo-BoldItalic")

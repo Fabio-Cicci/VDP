@@ -81,8 +81,8 @@ async function uploadCopies(n) {
 }
 $("#wz-nodata").onsubmit = async e => {
   e.preventDefault();
-  const n = Number(e.target.copies.value), owner = draft;
-  const data = await uploadCopies(n);
+  const owner = draft;
+  const data = await uploadCopies(1); // le copie si fissano poi con il valore finale del numeratore
   if (owner !== draft) return;
   draft.data = data;
   loadAssets(); openJob();
