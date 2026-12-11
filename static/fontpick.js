@@ -48,3 +48,51 @@ $("#fontcancel").onclick = () => fontdlg.close();
 $("#fontsearch").oninput = () => fontRows(null);
 $("#fontsample").oninput = () => { for (const s of document.querySelectorAll("#fontlist .fsample")) s.textContent = $("#fontsample").value || s.previousSibling.textContent; };
 $("#fontsize").oninput = () => fontdlg.style.setProperty("--fsize", $("#fontsize").value + "px");
+
+// Font installati ma esclusi dai menu per la licenza: si elencano, si avvisa e solo dopo la conferma si rendono disponibili
+const lockdlg = $("#lockdlg"), licdlg = $("#licdlg");
+let locked = [], lockedPick = null;
+
+function lockRows() {
+  const filter = $("#locksearch").value.trim().toLowerCase();
+  const rows = locked.filter(f => (f.name + f.family).toLowerCase().includes(filter));
+  $("#lockadd").disabled = !rows.some(f => f.name === lockedPick?.name);
+  $("#locklist").replaceChildren(...rows.map(f => {
+    const row = h("div", { className: "frow" + (f.name === lockedPick?.name ? " on" : ""), role: "option", tabIndex: 0 },
+      h("b", {}, f.family), " ", h("small", {}, [f.bold && "grassetto", f.italic && "corsivo"].filter(Boolean).join(", ") || "regular"),
+      h("br"), h("small", {}, f.name));
+    const pick = () => { lockedPick = f; lockRows(); };
+    row.onclick = pick;
+    row.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+    return row;
+  }));
+  if (!rows.length) $("#locklist").replaceChildren(h("p", { className: "hint" }, t("Nessun font bloccato dalla licenza")));
+}
+
+async function openLocked() {
+  try { locked = (await api("fonts/restricted")).fonts; } catch { return; }
+  lockedPick = null;
+  $("#locksearch").value = "";
+  lockRows();
+  lockdlg.showModal();
+}
+
+$("#fontlocked").onclick = () => { fontdlg.close(); openLocked(); };
+$("#lockcancel").onclick = () => lockdlg.close();
+$("#locksearch").oninput = lockRows;
+$("#lockadd").onclick = () => {
+  $("#licname").textContent = `${lockedPick.family} (${lockedPick.name})`;
+  $("#lictext").textContent = lockedPick.license; $("#lictext").hidden = !lockedPick.license;
+  $("#licurl").textContent = lockedPick.url; $("#licurl").hidden = !lockedPick.url;
+  licdlg.showModal();
+};
+$("#licno").onclick = () => licdlg.close();
+$("#licok").onclick = async () => {
+  licdlg.close();
+  try {
+    const r = await api("fonts/restricted", { name: lockedPick.name, accept: true });
+    Object.assign(state.me, { fonts: r.fonts, font_info: r.font_info });
+    locked = locked.filter(f => f.name !== r.font); lockedPick = null; lockRows();
+    toast(`Font disponibile: ${r.font}`);
+  } catch { /* api() ha già mostrato l'errore */ }
+};

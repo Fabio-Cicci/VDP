@@ -33,6 +33,8 @@ CHUNK = 500
 OFL_DIR = Path(__file__).resolve().parent.parent / "fonts-ofl"
 # font caricati dall'utente (solo TrueType, vedi upload_font)
 UPLOAD_DIR = Path(os.environ.get("FONT_UPLOAD_DIR", "/data/fonts"))
+# font del computer con licenza restrittiva, resi disponibili dall'utente dopo l'avviso (vedi accept_restricted_font)
+RESTRICTED_DIR = Path(os.environ.get("FONT_RESTRICTED_DIR", str(UPLOAD_DIR.parent / "fonts-licenza")))
 
 
 def system_font_dirs() -> list[Path]:
@@ -49,7 +51,7 @@ def system_font_dirs() -> list[Path]:
 # a parità di nome vince la prima cartella: progetto, poi sistema, poi caricati. FONT_DIRS usa os.pathsep
 _env_dirs = os.environ.get("FONT_DIRS")
 FONT_DIRS = ([Path(p) for p in _env_dirs.split(os.pathsep)] if _env_dirs else [OFL_DIR, *system_font_dirs()]) \
-    + [UPLOAD_DIR]
+    + [UPLOAD_DIR, RESTRICTED_DIR]
 BARCODES = {
     "code128": "Code128", "gs1-128": "Code128", "code39": "Standard39", "ean13": "EAN13",
     "ean8": "EAN8", "upca": "UPCA", "itf": "I2of5", "qr": "QR",
@@ -147,12 +149,23 @@ class FaceInfo(NamedTuple):
     family: str
     bold: bool
     italic: bool
-    source: str  # program | system | uploaded
+    source: str  # program | system | uploaded | accepted
 
 
-def _faces(path: Path) -> list[tuple[str, int, str, bool, bool]]:
-    """Facce incorporabili di un file: TrueType (glyf), cmap Unicode, licenza che consente l'incorporamento.
-    Esclusi i CFF/.otf (ReportLab non li incorpora) e i font a colori o bitmap."""
+class Face(NamedTuple):
+    name: str
+    index: int
+    family: str
+    bold: bool
+    italic: bool
+    locked: bool  # fsType: licenza che vieta l'incorporamento
+    license: str
+    url: str
+
+
+def _faces(path: Path) -> list[Face]:
+    """Facce utilizzabili di un file: TrueType (glyf) con cmap Unicode. `locked` segnala la licenza che vieta
+    l'incorporamento: chi chiama decide se escluderle. Esclusi i CFF/.otf (ReportLab non li incorpora)."""
     try:
         faces = TTCollection(path, lazy=True).fonts if path.suffix.lower() == ".ttc" else [SfntFont(path, lazy=True)]
     except Exception:  # file danneggiati o formati non gestiti: si ignorano
@@ -160,7 +173,7 @@ def _faces(path: Path) -> list[tuple[str, int, str, bool, bool]]:
     out = []
     try:
         for i, f in enumerate(faces):
-            if "glyf" not in f or "OS/2" not in f or f["OS/2"].fsType & FSTYPE_RESTRICTED:
+            if "glyf" not in f or "OS/2" not in f:
                 continue
             if not any(t.isUnicode() for t in f["cmap"].tables):
                 continue
@@ -170,7 +183,8 @@ def _faces(path: Path) -> list[tuple[str, int, str, bool, bool]]:
             bold = bool(os2.fsSelection & 0x20) or os2.usWeightClass >= 600
             italic = bool(os2.fsSelection & 0x01) or "italic" in (names.getDebugName(2) or "").lower() \
                 or "oblique" in (names.getDebugName(2) or "").lower()
-            out.append((name, i, family, bold, italic))
+            out.append(Face(name, i, family, bold, italic, bool(os2.fsType & FSTYPE_RESTRICTED),
+                            (names.getDebugName(13) or "").strip()[:600], (names.getDebugName(14) or "").strip()[:200]))
     except Exception:
         return []
     finally:
@@ -198,7 +212,7 @@ def _dirs_signature() -> tuple:
 
 
 def _source(d: Path) -> str:
-    return "program" if d == OFL_DIR else "uploaded" if d == UPLOAD_DIR else "system"
+    return "program" if d == OFL_DIR else "uploaded" if d == UPLOAD_DIR else "accepted" if d == RESTRICTED_DIR else "system"
 
 
 @lru_cache(maxsize=2)
@@ -212,13 +226,62 @@ def _index(signature: tuple) -> tuple[dict[str, FontRef], dict[str, FontRef], di
             continue
         for p in sorted(d.rglob("*")):
             if p.suffix.lower() in FONT_EXT and p.is_file():
-                for name, i, family, bold, italic in _faces(p):
-                    if name not in faces:
-                        faces[name] = FontRef(p, i)
-                        info[name] = FaceInfo(family, bold, italic, _source(d))
-                    if i == 0:
+                for f in _faces(p):
+                    if f.locked and d != RESTRICTED_DIR:  # solo quelli accettati dall'utente
+                        continue
+                    if f.name not in faces:
+                        faces[f.name] = FontRef(p, f.index)
+                        info[f.name] = FaceInfo(f.family, f.bold, f.italic, _source(d))
+                    if f.index == 0:
                         aliases.setdefault(p.stem, FontRef(p, 0))
     return faces, aliases, info
+
+
+@lru_cache(maxsize=2)
+def _locked(signature: tuple) -> dict[str, tuple[FontRef, Face]]:
+    """Font del computer compatibili ma esclusi dai menu per la licenza, per nome PostScript."""
+    present = _index(signature)[0]
+    skip = {OFL_DIR, UPLOAD_DIR, RESTRICTED_DIR}
+    out: dict[str, tuple[FontRef, Face]] = {}
+    for d in FONT_DIRS:
+        if d in skip or not d.is_dir():
+            continue
+        for p in sorted(d.rglob("*")):
+            if p.suffix.lower() in FONT_EXT and p.is_file():
+                for f in _faces(p):
+                    if f.locked and f.name not in present and f.name not in out:
+                        out[f.name] = (FontRef(p, f.index), f)
+    return out
+
+
+def restricted_fonts() -> list[dict]:
+    """Font installati sul computer, compatibili ma non nei menu perché la licenza ne vieta l'incorporamento."""
+    found = _locked(_dirs_signature())
+    return [{"name": n, "family": f.family, "bold": f.bold, "italic": f.italic, "license": f.license, "url": f.url}
+            for n, (_, f) in sorted(found.items(), key=lambda kv: kv[0].lower())]
+
+
+def accept_restricted_font(name: str) -> str:
+    """Rende disponibile un font con licenza restrittiva (copia locale). L'avviso all'utente è a carico di chi chiama."""
+    found = _locked(_dirs_signature()).get(name)
+    if not found:
+        raise RenderError("Font non trovato tra quelli bloccati dalla licenza")
+    ref, _ = found
+    RESTRICTED_DIR.mkdir(parents=True, exist_ok=True)
+    target = RESTRICTED_DIR / f"{re.sub(r'[^A-Za-z0-9_.+-]', '', name)}.ttf"
+    tmp = target.with_name(f".{target.name}.part")
+    f = SfntFont(ref.path, fontNumber=ref.index, lazy=True)  # una sola faccia, anche se arriva da una .ttc
+    try:
+        f.save(tmp)
+    finally:
+        f.close()
+    if tmp.stat().st_size > FONT_MAX:
+        tmp.unlink()
+        raise RenderError("Font troppo grande (max 20 MB)")
+    tmp.replace(target)
+    global _SIG
+    _SIG = (0.0, (), ())
+    return name
 
 
 def fonts() -> dict[str, FontRef]:
@@ -951,6 +1014,8 @@ def preflight(pages: list[dict], spec: Spec, columns: list[str], rows: list[list
             face, exact = face_for(el.style.font, el.style.bold, el.style.italic)
             if not exact:
                 warn.add(f"{label}: stile non disponibile per {el.style.font}, uso {face}")
+            if _index(_dirs_signature())[2].get(face, FaceInfo("", False, False, "")).source == "accepted":
+                warn.add(f"{label}: il font {face} ha una licenza che vieta l'incorporamento (accettata dall'utente)")
             try:
                 _font(face)
             except RenderError as e:

@@ -194,7 +194,22 @@
     <label>Dimensione <input id="fontsize" type="range" min="12" max="56" value="26"></label>
   </div>
   <div id="fontlist" role="listbox"></div>
-  <div class="dlg-f"><button id="fontcancel">Annulla</button></div>
+  <div class="dlg-f"><button id="fontlocked" class="link" title="Font installati ma non nei menu per la licenza">Font bloccati dalla licenza…</button><button id="fontcancel">Annulla</button></div>
+</dialog>
+<dialog id="lockdlg" class="wide">
+  <h2>Font bloccati dalla licenza</h2>
+  <p class="hint">Installati sul computer e compatibili, ma la licenza ne vieta l'incorporamento nel PDF. Non compaiono nei menu.</p>
+  <input id="locksearch" placeholder="Cerca per nome" autocomplete="off">
+  <div id="locklist" role="listbox"></div>
+  <div class="dlg-f"><button id="lockcancel">Chiudi</button><button id="lockadd" class="primary" disabled>Rendi disponibile…</button></div>
+</dialog>
+<dialog id="licdlg">
+  <h2>Attenzione: licenza del font</h2>
+  <p id="licname"></p>
+  <p>La licenza di questo font vieta l'incorporamento nei PDF (<i>solo anteprima</i>). Usarlo in un lavoro di stampa può violare la licenza: verifica di averne il diritto.</p>
+  <blockquote id="lictext" hidden></blockquote>
+  <p id="licurl" class="hint" hidden></p>
+  <div class="dlg-f"><button id="licno">Annulla</button><button id="licok" class="primary">Accetto, rendi disponibile</button></div>
 </dialog>
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>

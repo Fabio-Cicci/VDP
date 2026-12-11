@@ -249,6 +249,31 @@ def test_system_fonts_ttc_and_exclusions(tmp_path, monkeypatch):
     assert engine.fonts()["Famiglia"].index == 0          # alias per nome di file
 
 
+def test_restricted_font_listed_and_accepted(tmp_path, monkeypatch):
+    """Font con licenza «solo anteprima»: fuori dai menu, elencati, disponibili solo dopo l'accettazione."""
+    from pathlib import Path
+
+    from fontTools.ttLib import TTFont
+
+    sysdir, accepted = tmp_path / "sys", tmp_path / "ok"
+    sysdir.mkdir()
+    locked = TTFont(Path(engine.OFL_DIR) / "Cousine-Regular.ttf")
+    locked["OS/2"].fsType = 0x0002
+    locked["name"].setName("Bloccato-Regular", 6, 3, 1, 0x409)
+    locked.save(sysdir / "Bloccato.ttf")
+    monkeypatch.setattr(engine, "RESTRICTED_DIR", accepted)
+    monkeypatch.setattr(engine, "FONT_DIRS", [sysdir, accepted])
+
+    assert engine.font_names() == []
+    assert [f["name"] for f in engine.restricted_fonts()] == ["Bloccato-Regular"]
+    with pytest.raises(engine.RenderError):
+        engine.accept_restricted_font("Inesistente")
+    engine.accept_restricted_font("Bloccato-Regular")
+    assert engine.font_names() == ["Bloccato-Regular"]
+    assert engine.font_info()["Bloccato-Regular"]["source"] == "accepted"
+    assert engine.restricted_fonts() == []                # ormai disponibile: esce dall'elenco
+
+
 def test_license_tokens_and_seats():
     import re as _re
 

@@ -261,7 +261,7 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 .fontsel { display: inline-flex; gap: 6px; align-items: center }
 .fontbar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap }
 .fontbar input[type=text], .fontbar #fontsearch, .fontbar #fontsample { flex: 1; min-width: 160px }
-#fontlist { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px }
+#fontlist, #locklist { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px }
 .frow { padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer }
 .frow:hover, .frow:focus { background: var(--panel2); outline: none }
 .frow.on { box-shadow: inset 3px 0 var(--accent) }
@@ -394,3 +394,7 @@ table.boxes { width: 100%; font-size: 12px; color: var(--mute) } table.boxes td:
 .row.end { justify-content: flex-end; gap: 8px }
 #eview > * { grid-row: 1 }
 @media (max-width: 1100px) { #eview, #eview.noleft, #eview.noright { grid-template-columns: 1fr } #eview > * { grid-row: auto } .edgebtn { display: none } #main { min-height: 70vh } }
+
+#locksearch { width: 100%; margin-bottom: 10px }
+#fontlocked { margin-right: auto }
+#lictext { max-height: 28vh; overflow: auto; margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--panel2); font-size: 12px; white-space: pre-wrap }

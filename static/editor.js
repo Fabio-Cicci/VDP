@@ -384,7 +384,7 @@ function background(st) {
 }
 function fontRow(style) {
   const info = state.me.font_info || {};
-  const src = { program: "Programma", system: "Sistema", uploaded: "Caricato" };
+  const src = { program: "Programma", system: "Sistema", uploaded: "Caricato", accepted: "Licenza accettata" };
   const groups = {};
   for (const n of state.me.fonts) (groups[src[info[n]?.source] || "Altri"] ??= []).push(n);
   const s = h("select", {}, ...Object.entries(groups).map(([g, names]) => h("optgroup", { label: g }, ...names.map(n => h("option", { value: n }, n)))));

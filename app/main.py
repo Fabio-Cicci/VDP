@@ -427,6 +427,23 @@ async def font_upload(request):
     return JSONResponse({"font": name, "fonts": engine.font_names()})
 
 
+@private
+async def font_restricted(request):
+    """GET: font del computer bloccati dalla licenza. POST {name, accept}: li rende disponibili dopo l'avviso."""
+    if request.method == "GET":
+        return JSONResponse({"fonts": await run_in_threadpool(engine.restricted_fonts)})
+    if request.state.role != "owner":
+        fail("Solo il titolare può aggiungere font", 403)
+    body = await request.json()
+    if body.get("accept") is not True:  # l'accettazione è esplicita, mai implicita
+        fail("Serve l'accettazione dell'avviso sulla licenza")
+    try:
+        name = await run_in_threadpool(engine.accept_restricted_font, str(body.get("name", "")))
+    except engine.RenderError as e:
+        fail(str(e))
+    return JSONResponse({"font": name, "fonts": engine.font_names(), "font_info": engine.font_info()})
+
+
 def asset(tenant, aid, *kinds) -> dict:
     with db.tx("API", tenant) as q:
         r = q("SELECT * FROM assets WHERE id=%s", (as_uuid(aid),))
@@ -764,6 +781,7 @@ app = Starlette(
         Route("/api/icc", icc_profiles, methods=["GET", "POST", "DELETE"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/fonts/file", font_file),
+        Route("/api/fonts/restricted", font_restricted, methods=["GET", "POST"]),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
         Route("/api/license/refresh", license_server.refresh, methods=["POST"]),
         Route("/api/license/deactivate", license_server.deactivate, methods=["POST"]),
