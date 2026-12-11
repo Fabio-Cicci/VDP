@@ -52,6 +52,7 @@
     <button type="button" id="togright" class="edgebtn" aria-label="Comprimi o espandi la barra destra" title="Comprimi o espandi la barra destra">▶</button>
   <aside id="left">
     <h2>File</h2>
+    <label class="docname">Nome documento <input id="docname" value="Nuovo documento" maxlength="150" autocomplete="off"></label>
     <div class="filerow"><span>PDF</span><b id="pdfname">—</b><label class="btn wr" title="Cambia il PDF mantenendo gli oggetti">Cambia<input type="file" id="up-pdf" accept=".pdf" hidden></label></div>
     <div class="filerow"><span>Dati</span><b id="dataname">—</b><label class="btn wr" title="Cambia la sorgente dati">Cambia<input type="file" id="up-data" accept=".csv,.txt,.xlsx,.xml" hidden></label></div>
     <div class="filerow"><span>Immagini</span><b id="imgname">—</b><label class="btn wr" title="Archivio ZIP con le immagini dei campi immagine">Carica<input type="file" id="up-images" accept=".zip" hidden></label></div>
@@ -177,12 +178,19 @@
 </dialog>
 <dialog id="vtdlg">
   <h2>Esporta PDF</h2>
-  <label><input type="radio" name="vtmode" value="pdf" checked> PDF normale</label>
-  <label><input type="radio" name="vtmode" value="vt"> PDF/VT (dati variabili)</label>
+  <label>Nome del file <input name="expname" maxlength="150" autocomplete="off"></label>
+  <div id="expsplit">
+    <label><input type="radio" name="expsplit" value="whole" checked> File intero</label>
+    <label><input type="radio" name="expsplit" value="split"> Diviso ogni <input name="exppages" type="number" min="1" max="1000000" value="100"> pagine</label>
+  </div>
+  <div id="vtmodes">
+    <label><input type="radio" name="vtmode" value="pdf" checked> PDF normale</label>
+    <label><input type="radio" name="vtmode" value="vt"> PDF/VT (dati variabili, un solo file)</label>
+  </div>
   <div id="vtopts" hidden>
     <label>Profilo colore <select name="vtprofile"></select></label>
     <p id="vtcols" class="hint"></p>
-    <p class="hint">Un record (o un foglio, se è imposto) per ogni parte del documento. Struttura PDF/VT-1 compatibile, da verificare con il tuo preflight.</p>
+    <p class="hint">Un record (o un foglio, se è imposto) per ogni parte del documento. Struttura PDF/VT-1 compatibile, da verificare con il tuo preflight. Dove salvare si sceglie al clic su «Esporta».</p>
   </div>
   <div class="dlg-f"><button id="vtcancel">Annulla</button><button id="vtok" class="primary">Esporta</button></div>
 </dialog>

@@ -1,6 +1,7 @@
 """Lanciatore desktop: backend locale su 127.0.0.1 (SQLite + worker) e finestra nativa."""
 import logging
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -79,6 +80,39 @@ def _dialog(kind: str, **kw):
     return Path(res if isinstance(res, str) else res[0])
 
 
+def _stem(name: str) -> str:
+    """Nome file sicuro, senza percorso né estensione .pdf/.vdp."""
+    n = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", Path(str(name or "")).name).strip(" .")
+    return re.sub(r"\.(pdf|vdp)$", "", n, flags=re.I)[:150]
+
+
+def split_targets(src: str, folder: Path, stem: str, pages: int) -> list[Path]:
+    """File che l'esportazione scriverà: uno solo, o uno ogni `pages` pagine (numero con zeri iniziali)."""
+    import pikepdf
+
+    with pikepdf.open(src) as pdf:
+        total = len(pdf.pages)
+    if not pages or pages >= total:
+        return [folder / f"{stem}.pdf"]
+    count = -(-total // pages)
+    return [folder / f"{stem}_{n:0{len(str(count))}d}.pdf" for n in range(1, count + 1)]
+
+
+def split_pdf(src: str, folder: Path, stem: str, pages: int) -> list[Path]:
+    import pikepdf
+
+    targets = split_targets(src, folder, stem, pages)
+    if len(targets) == 1:
+        shutil.copyfile(src, targets[0])
+        return targets
+    with pikepdf.open(src) as pdf:
+        for n, path in enumerate(targets):
+            with pikepdf.new() as part:
+                part.pages.extend(pdf.pages[n * pages:(n + 1) * pages])
+                part.save(path)
+    return targets
+
+
 def _tenant() -> str:
     from . import db
     with db.tx("WORKER") as q:
@@ -97,7 +131,7 @@ class DeskApi:
         self._last: Path | None = None    # ultimo lavoro aperto o salvato: proposto al salvataggio
         self._outdir: Path | None = None  # ultima cartella di esportazione: riproposta
 
-    def save_pdf(self, asset_id: str) -> dict:
+    def save_pdf(self, asset_id: str, name: str = "") -> dict:
         """Chiede dove salvare il PDF generato e lo copia lì."""
         from . import db
         try:
@@ -108,9 +142,13 @@ class DeskApi:
             r = q("SELECT name, path FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
         if not r:
             return {"error": "File non più disponibile: generalo di nuovo"}
-        dest = _dialog("SAVE", save_filename=r[0]["name"], file_types=("PDF (*.pdf)",))
+        stem = _stem(name) or Path(r[0]["name"]).stem
+        kw = {"directory": str(self._outdir)} if self._outdir else {}
+        dest = _dialog("SAVE", save_filename=stem + ".pdf", file_types=("PDF (*.pdf)",), **kw)
         if not dest:
             return {"cancelled": True}
+        dest = dest if dest.suffix.lower() == ".pdf" else dest.with_name(dest.name + ".pdf")
+        self._outdir = dest.parent
         try:
             shutil.copyfile(r[0]["path"], dest)
         except OSError as e:
@@ -118,46 +156,43 @@ class DeskApi:
             return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
         return {"saved": str(dest)}
 
-    def save_outputs(self, asset_id: str) -> dict:
-        """Esporta tutti i file del lavoro (una parte ogni N record) e il report .txt in una cartella scelta."""
+    def save_outputs(self, asset_id: str, name: str = "", pages: int = 0) -> dict:
+        """Esporta il PDF generato col nome scelto, intero o diviso ogni `pages` pagine, più il report .txt."""
         import json
+
+        import pikepdf
+
         from . import db
         try:
             aid = str(uuid.UUID(str(asset_id)))
+            pages = max(0, int(pages or 0))
         except ValueError:
-            return {"error": "Identificativo non valido"}
+            return {"error": "Valore non valido"}
         with db.tx("WORKER") as q:
             r = q("SELECT name, path, meta FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
         if not r:
             return {"error": "File non più disponibile: generalo di nuovo"}
         meta = r[0]["meta"] if isinstance(r[0]["meta"], dict) else json.loads(r[0]["meta"] or "{}")
-        files = [(r[0]["path"], r[0]["name"])]
-        with db.tx("WORKER") as q:
-            for part in meta.get("parts", []):
-                x = q("SELECT path FROM assets WHERE id=%s AND kind='output' AND path<>''", (str(part["id"]),))
-                if not x:
-                    return {"error": "Una parte del lavoro non è più disponibile: generalo di nuovo"}
-                files.append((x[0]["path"], part["name"]))
         kw = {"directory": str(self._outdir)} if self._outdir else {}
-        folder = _dialog("FOLDER", **kw)
-        if not folder:
+        dest = _dialog("SAVE", save_filename=(_stem(name) or "Nuovo documento") + ".pdf", file_types=("PDF (*.pdf)",), **kw)
+        if not dest:
             return {"cancelled": True}
+        folder, stem = dest.parent, _stem(dest.name)
         self._outdir = folder
-        existing = [n for _, n in files if (folder / n).exists()]
         try:
-            for src, name in files:
-                shutil.copyfile(src, folder / name)
+            replaced = sum(p.exists() for p in split_targets(r[0]["path"], folder, stem, pages))
+            targets = split_pdf(r[0]["path"], folder, stem, pages)
             if meta.get("report"):
-                (folder / meta.get("report_name", "report.txt")).write_text(meta["report"], encoding="utf-8")
-        except OSError as e:
+                (folder / f"{stem}_report.txt").write_text(meta["report"], encoding="utf-8")
+        except (OSError, pikepdf.PdfError) as e:
             logging.exception("esportazione fallita")
-            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
-        return {"saved": str(folder), "files": len(files), "replaced": len(existing)}
+            return {"error": f"Salvataggio non riuscito: {getattr(e, 'strerror', None) or e}"}
+        return {"saved": str(folder), "files": len(targets), "replaced": replaced}
 
     def save_project(self, manifest: dict, name: str = "Lavoro") -> dict:
         """Salva il lavoro (.vdp: ZIP con impostazioni e file) dove sceglie l'utente."""
         from . import project
-        default = self._last.name if self._last else f"{Path(str(name)).stem or 'Lavoro'}.vdp"
+        default = f"{_stem(name) or 'Nuovo documento'}.vdp"
         kw = {"directory": str(self._last.parent)} if self._last else {}
         dest = _dialog("SAVE", save_filename=default, file_types=PROJECT_TYPES, **kw)
         if not dest:
@@ -202,28 +237,15 @@ class DeskApi:
 
     def open_project(self) -> dict:
         """Secondo passo di Apri: reimporta i file del lavoro scelto e restituisce il progetto."""
-        from . import project, storage
-        from .main import inspect
-
-        from . import terms
+        from . import project, terms
 
         src, self._picked = self._picked, None
         if not src:
             return {"error": "Nessun lavoro scelto"}
         if not terms.accepted():
             return {"error": "Accetta le condizioni d'uso per continuare"}
-        tenant = _tenant()
-
-        def ingest(kind, path, name):
-            try:
-                meta = inspect(kind, path, name)
-            except Exception:
-                path.unlink(missing_ok=True)
-                raise
-            return storage.register("WORKER", tenant, kind, path, name, meta), meta
-
         try:
-            body = project.unpack(tenant, src, ingest)
+            body = project.open_file(_tenant(), src)
         except ValueError as e:  # ProjectError e RenderError: messaggi per l'utente
             return {"error": str(e)}
         except Exception:

@@ -2,12 +2,14 @@
 // Tutte le misure degli oggetti sono in mm dall'angolo alto sinistro della pagina come appare.
 const TYPES = { text: "Testo", number: "Numero", barcode: "Codice a barre", image: "Immagine" };
 const FORMATS = { "": "Testo così com'è", 2: "1.234,50", 0: "1.234" };
+// il PDF si genera sempre intero: la divisione per pagine si sceglie all'esportazione
+const WHOLE = 100000, DOC_NAME = "Nuovo documento";
 const FORMAT_BASE = { decimal: ",", pad: 0, prefix: "", suffix: "" };
 const OUTPUTS = { none: "Standard (pagine come il PDF)", cut_stack: "Cut and stack", nup: "N-up", saddle: "Punto metallico" };
 const SHEETS = { "320x450": "SRA3 320 × 450", "297x420": "A3 297 × 420", "330x487": "330 × 487", "350x500": "350 × 500", "210x297": "A4 210 × 297", custom: "Personalizzato" };
 const DEFAULT_OUTPUT = { mode: "none", sheet_w: 320, sheet_h: 450, cols: 2, rows: 2, gap: 0, rotate_rows: false,
   signature: false, sheets: 8, bleed: 0, marks: true, mark_length: 5, mark_offset: 3, mark_width: 0.25 };
-Object.assign(state, { output: { ...DEFAULT_OUTPUT }, export: { name: "{lavoro}_{numero}", split: 500 },
+Object.assign(state, { output: { ...DEFAULT_OUTPUT }, export: { name: "{lavoro}_{numero}", split: WHOLE },
   guides: { x: [], y: [] }, view: "page", side: 0 });
 const ui = { zoom: "fit", rulers: false, magnet: 0, trim: true, preview: false, clip: null, check: null };
 
@@ -22,6 +24,12 @@ function select(options, value, onchange) {
   s.value = value; s.onchange = () => onchange(s.value);
   return s;
 }
+
+// ---- nome del documento: proposto a Salva ed Esporta
+state.docName = DOC_NAME;
+$("#docname").oninput = e => { state.docName = e.target.value; };
+$("#docname").onblur = e => { state.docName = e.target.value = e.target.value.trim() || DOC_NAME; };
+const setDocName = name => { state.docName = $("#docname").value = name || DOC_NAME; };
 
 // ---- barre laterali collassabili
 for (const [btn, side, open, shut] of [["#togleft", "left", "◀", "▶"], ["#togright", "right", "▶", "◀"]]) {
@@ -520,7 +528,7 @@ function props() {
 
 // ---- output: tipo, foglio, abbondanza, segni di taglio, esportazione
 function outputPanel() {
-  const o = state.output, x = state.export;
+  const o = state.output;
   const set = (key, v) => { o[key] = v; schedule(); if (state.view === "sheet") sheetView(); };
   const num = (label, key, opts = {}) => {
     const i = h("input", { type: "number", step: "any", ...opts, value: o[key] });
@@ -563,12 +571,6 @@ function outputPanel() {
   const bleedBtn = h("button", { type: "button", title: "Definisce o genera le abbondanze del PDF di base" }, "Abbondanze del PDF…");
   bleedBtn.onclick = () => $("#bleedbtn").click();
   out.push(h("h2", {}, "PDF di base"), bleedBtn, ...boxInfo());
-  const name = h("input", { value: x.name, title: "{lavoro}, {numero}, {da}, {a}" });
-  name.onchange = () => { x.name = name.value || "{lavoro}_{numero}"; };
-  const split = h("input", { type: "number", min: 1, step: 1, value: x.split });
-  split.onchange = () => { x.split = Math.max(1, Math.round(Number(split.value)) || 500); schedule(); };
-  out.push(h("h2", {}, "Esportazione"), row("Nome file", name), row("Record per file", split),
-    h("p", { className: "hint" }, "Segnaposti: {lavoro} {numero} {da} {a}. Un report .txt accompagna i file."));
   return out;
 }
 function boxInfo() {
@@ -647,7 +649,7 @@ let sheetToken = 0;
 async function sheetView() {
   if (!state.pdf || !state.data) return;
   const token = ++sheetToken;
-  const g = await api("sheet", { pdf_id: state.pdf.id, data_id: state.data.id, output: outputPayload(), split: state.export.split, side: state.side })
+  const g = await api("sheet", { pdf_id: state.pdf.id, data_id: state.data.id, output: outputPayload(), split: WHOLE, side: state.side })
     .catch(() => null);
   if (!g || token !== sheetToken) return;
   state.side = g.side;
@@ -720,7 +722,7 @@ async function runPreflight() {
   const token = ++checkToken;
   $("#preflight").classList.add("busy");
   try {
-    const r = await api("preflight", { ...payload(), output: outputPayload(), split: state.export.split });
+    const r = await api("preflight", { ...payload(), output: outputPayload(), split: WHOLE });
     if (token === checkToken) { lastCheck = r; showCheck(r); }
     return r;
   } finally { $("#preflight").classList.remove("busy"); }
@@ -752,7 +754,7 @@ $("#generate").onclick = async () => {
     return toast(`Export bloccato: ${r.errors.length} errori nel preflight`);
   }
   if (r.warnings.length && !(await confirmWarnings(r.warnings))) return;
-  queued(await api("jobs", { ...payload(), output: outputPayload(), split: state.export.split, name: state.export.name, accepted: r.warnings }));
+  queued(await api("jobs", { ...payload(), output: outputPayload(), split: WHOLE, name: state.docName, accepted: r.warnings }));
 };
 function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Esporta PDF"); refresh(); }
 

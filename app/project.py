@@ -22,6 +22,21 @@ class ProjectError(ValueError):
     pass
 
 
+def open_file(tenant: str, src: Path) -> dict:
+    """Apre un .vdp: reimporta i file (stessi controlli del caricamento) e restituisce il progetto."""
+    from .main import inspect
+
+    def ingest(kind, path, name):
+        try:
+            meta = inspect(kind, path, name)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        return storage.register("WORKER", tenant, kind, path, name, meta), meta
+
+    return unpack(tenant, src, ingest)
+
+
 def _walk(node, fn):
     """Applica fn a ogni riferimento a file ({"$asset"} o {"$file"}), ricostruendo la struttura."""
     if isinstance(node, dict):

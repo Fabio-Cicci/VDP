@@ -74,5 +74,22 @@ dl._write({"start": int(__import__("time").time()) - 11 * 86400, "seen": int(__i
 assert json.loads(call("GET", "/api/desktop/license")[1])["state"] == "expired"
 s, body = call("POST", "/api/jobs", {"input_id": "x"})
 assert s == 402, (s, body)                                                 # sola lettura dopo la prova
+# .vdp trascinato nella finestra: apertura come «Apri…»
+from pathlib import Path
+from app import project
+vdp = Path(os.environ["VDP_HOME"]) / "prova.vdp"
+project.pack(str(t), {"editor": {"elements": [], "docName": "Prova"}}, vdp)
+def drop(data, name="prova.vdp"):
+    b = "XBOUNDARY"
+    body = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n\r\n').encode() + data + f"\r\n--{b}--\r\n".encode()
+    req = urllib.request.Request(base + "/api/desktop/open", body, {"Content-Type": f"multipart/form-data; boundary={b}"}, method="POST")
+    try:
+        with opener.open(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+s, r = drop(vdp.read_bytes())
+assert s == 200 and r["project"]["editor"]["docName"] == "Prova" and r["name"] == "prova.vdp", (s, r)
+assert drop(b"non e' uno zip")[0] == 400
 print("Desktop smoke OK")
 os._exit(0)

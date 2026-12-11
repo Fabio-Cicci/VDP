@@ -181,6 +181,35 @@ async def close_work(request: Request):
     return JSONResponse({"closed": await run_in_threadpool(_close_work)})
 
 
+async def open_dropped(request: Request):
+    """Apre un lavoro .vdp trascinato nella finestra (il file non ha un percorso: arriva come caricamento)."""
+    from . import project, storage
+
+    if not _authorized(request):
+        return JSONResponse({"error": "Accesso negato"}, 403)
+    if not terms.accepted():
+        return JSONResponse({"error": "Accetta le condizioni d'uso per continuare"}, 403)
+    if not request.headers.get("content-length"):
+        return JSONResponse({"error": "Lunghezza richiesta"}, 411)
+    tenant = (await run_in_threadpool(_local_owner))[1]
+    path = storage.new_path(tenant, ".vdp")
+    try:
+        async with request.form(max_files=1) as form:
+            f = form.get("file")
+            if not getattr(f, "filename", None):
+                return JSONResponse({"error": "File mancante"}, 400)
+            name = Path(f.filename).name
+            with path.open("wb") as out:
+                while chunk := await f.read(1 << 20):
+                    out.write(chunk)
+        body = await run_in_threadpool(project.open_file, tenant, path)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, 400)
+    finally:
+        path.unlink(missing_ok=True)
+    return JSONResponse({"project": body, "name": name})
+
+
 async def terms_status(request: Request):
     if not _authorized(request):
         return JSONResponse({"error": "Accesso negato"}, 403)
@@ -244,6 +273,7 @@ def routes() -> list[Route]:
         Route("/api/desktop/setup", setup_status),
         Route("/api/desktop/setup", setup, methods=["POST"]),
         Route("/api/desktop/close", close_work, methods=["POST"]),
+        Route("/api/desktop/open", open_dropped, methods=["POST"]),
         Route("/api/desktop/terms", terms_status),
         Route("/api/desktop/terms", terms_accept, methods=["POST"]),
         Route("/api/desktop/prefs", prefs, methods=["GET", "POST"]),

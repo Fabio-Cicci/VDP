@@ -399,3 +399,8 @@ table.boxes { width: 100%; font-size: 12px; color: var(--mute) } table.boxes td:
 #locksearch { width: 100%; margin-bottom: 10px }
 #fontlocked { margin-right: auto }
 #lictext { max-height: 28vh; overflow: auto; margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--panel2); font-size: 12px; white-space: pre-wrap }
+
+.docname { display: grid; gap: 3px; margin-bottom: 10px; color: var(--mute); font-size: 12px }
+.docname input { font-weight: 600 }
+#vtdlg > label, #vtdlg #expsplit label, #vtdlg #vtmodes label { display: block; margin: 6px 0 }
+#vtdlg [name=exppages] { width: 80px; margin: 0 4px }

@@ -679,3 +679,19 @@ def test_xml_data():
     assert data.read_table(raw, "a.xml") == (["id", "nome", "cap"], [["1", "Mario", "00100"], ["2", "Anna", "20100"]])
     with pytest.raises(data.DataError, match="DTD"):
         data.read_table(b'<!DOCTYPE x [<!ENTITY a "b">]><x><r><a>&a;</a></r></x>', "a.xml")
+
+
+def test_export_split_by_pages(tmp_path):
+    from pikepdf import Pdf
+    from app import desktop
+    src = tmp_path / "in.pdf"
+    pdf = Pdf.new()
+    for _ in range(25):
+        pdf.add_blank_page(page_size=(100, 100))
+    pdf.save(src)
+    out = desktop.split_pdf(str(src), tmp_path, "Nuovo documento", 10)
+    assert [p.name for p in out] == [f"Nuovo documento_{n}.pdf" for n in "123"]
+    assert [len(Pdf.open(p).pages) for p in out] == [10, 10, 5]
+    whole = desktop.split_pdf(str(src), tmp_path, "intero", 0)
+    assert [p.name for p in whole] == ["intero.pdf"] and len(Pdf.open(whole[0]).pages) == 25
+    assert desktop._stem("../a/b:c.PDF") == "b_c"

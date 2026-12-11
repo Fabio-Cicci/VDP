@@ -22,6 +22,7 @@ function step(n) {
 
 async function receive(zone, file) {
   if (!file || zone.classList.contains("busy")) return;
+  if (/\.vdp$/i.test(file.name)) return openDropped(file);
   const kind = zone.dataset.kind, owner = draft;
   zone.classList.add("busy");
   try {
@@ -39,6 +40,7 @@ async function receive(zone, file) {
 function openJob() {
   Object.assign(state, { pdf: draft.pdf, data: draft.data, images: null, elements: draft.elements, selected: null });
   $("#page").value = $("#record").value = 1;
+  setDocName(DOC_NAME);
   $("#wizard").hidden = true;
   state.guides = { x: [], y: [] }; state.side = 0;
   if (draft.output) state.output = draft.output;

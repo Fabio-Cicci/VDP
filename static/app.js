@@ -293,43 +293,56 @@ $("#invite").onclick = async () => {
 $("#logout").onclick = async () => { await api("logout", {}); showAuth(); };
 
 // Salva: nel desktop un dialogo nativo sceglie dove; un link di download sostituirebbe la pagina (WKWebView)
-async function savePdf(id) {
+async function savePdf(id, name = "") {
   const desk = window.pywebview?.api;
   if (!desk) return h("a", { href: `/api/assets/${id}/download`, download: "" }).click();
-  const r = await desk.save_pdf(id);
+  const r = await desk.save_pdf(id, name);
   if (r.error) toast(r.error); else if (r.saved) toast("PDF salvato in " + r.saved);
 }
-// Esporta: il PDF/VT è proposto solo se il documento deriva da dati variabili
-function vtDialog(info) {
-  const d = $("#vtdlg"), opts = $("#vtopts");
-  const sel = d.querySelector("[name=vtprofile]");
-  fillProfileSelect(sel, info.profiles, prefs.icc);
-  const auto = sel.options[0];
-  if (info.source_profile) auto.textContent = `${t("Automatico: profilo del PDF, altrimenti sRGB")} — ${info.source_profile}`;
+// Esporta: nome e divisione del file; il PDF/VT è proposto solo se il documento deriva da dati variabili
+function exportDialog(info) {
+  const d = $("#vtdlg"), opts = $("#vtopts"), sel = d.querySelector("[name=vtprofile]");
+  const split = () => d.querySelector("[name=expsplit]:checked").value === "split";
+  const vtOn = () => info.eligible && d.querySelector("[name=vtmode]:checked").value === "vt";
+  d.querySelector("[name=expname]").value = state.docName || DOC_NAME;
+  d.querySelector("[name=expsplit][value=whole]").checked = true;
   d.querySelector("[name=vtmode][value=pdf]").checked = true;
+  $("#vtmodes").hidden = !info.eligible;
   opts.hidden = true;
-  const box = $("#vtcols");
-  box.replaceChildren(...(info.columns.length ? [h("b", {}, t("Dati da inserire in ogni parte")), h("br")] : []),
-    ...info.columns.slice(0, 20).flatMap(c => [h("label", { className: "chk" }, h("input", { type: "checkbox", value: c }), " " + c), " "]));
-  if (!info.data_ok) box.textContent = t("I dati di origine non sono più disponibili: genera di nuovo il PDF");
-  d.onchange = e => { if (e.target.name === "vtmode") opts.hidden = e.target.value !== "vt"; };
+  const sync = () => {
+    opts.hidden = !vtOn();
+    $("#expsplit").hidden = vtOn(); // un PDF/VT è un unico file
+    d.querySelector("[name=exppages]").disabled = !split();
+  };
+  sync();
+  if (info.eligible) {
+    fillProfileSelect(sel, info.profiles, prefs.icc);
+    if (info.source_profile) sel.options[0].textContent = `${t("Automatico: profilo del PDF, altrimenti sRGB")} — ${info.source_profile}`;
+    const box = $("#vtcols");
+    box.replaceChildren(...(info.columns.length ? [h("b", {}, t("Dati da inserire in ogni parte")), h("br")] : []),
+      ...info.columns.slice(0, 20).flatMap(c => [h("label", { className: "chk" }, h("input", { type: "checkbox", value: c }), " " + c), " "]));
+    if (!info.data_ok) box.textContent = t("I dati di origine non sono più disponibili: genera di nuovo il PDF");
+  }
+  d.onchange = sync;
   d.returnValue = "";
   return new Promise(resolve => {
     d.onclose = () => {
       if (d.returnValue !== "ok") return resolve(null);
-      const vt = d.querySelector("[name=vtmode]:checked").value === "vt";
-      resolve(vt ? { vt, profile: sel.value, columns: [...box.querySelectorAll("input:checked")].map(i => i.value) } : { vt });
+      const name = d.querySelector("[name=expname]").value.trim() || DOC_NAME;
+      const pages = split() ? Math.max(1, Math.round(Number(d.querySelector("[name=exppages]").value)) || 1) : 0;
+      resolve(vtOn() ? { vt: true, name, profile: sel.value, columns: [...$("#vtcols").querySelectorAll("input:checked")].map(i => i.value) }
+        : { vt: false, name, pages });
     };
     d.showModal();
   });
 }
 $("#vtok").onclick = () => $("#vtdlg").close("ok");
 $("#vtcancel").onclick = () => $("#vtdlg").close();
-// Export normale: tutti i file del lavoro (una parte ogni N record) e il report .txt
-async function saveOutputs(id) {
+// Export normale: il PDF intero o diviso ogni N pagine, più il report .txt
+async function saveOutputs(id, name, pages) {
   const desk = window.pywebview?.api;
   if (desk?.save_outputs) {
-    const r = await desk.save_outputs(id);
+    const r = await desk.save_outputs(id, name, pages);
     if (r.error) toast(r.error);
     else if (r.saved) toast(`${r.files} file e report salvati in ${r.saved}` + (r.replaced ? ` (${r.replaced} sostituiti)` : ""));
     return;
@@ -343,14 +356,13 @@ async function saveOutputs(id) {
 async function exportPdf(id) {
   let info = {};
   try { info = await api(`vt/info?asset=${id}`); } catch { /* senza informazioni: PDF normale */ }
-  if (!info.eligible) return saveOutputs(id);
-  const c = await vtDialog(info);
+  const c = await exportDialog(info);
   if (!c) return;
-  if (!c.vt) return saveOutputs(id);
+  if (!c.vt) return saveOutputs(id, c.name, c.pages);
   try {
     const r = await api("vt/export", { asset: id, columns: c.columns, profile: c.profile });
     if (r.warnings.length) toast(r.warnings.join(" · "));
-    await savePdf(r.id);
+    await savePdf(r.id, c.name);
     loadAssets();
   } catch { /* api() ha già mostrato l'errore */ }
 }

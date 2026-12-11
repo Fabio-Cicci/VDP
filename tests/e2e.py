@@ -84,8 +84,6 @@ with sync_playwright() as p:
     page.click("#rulers")
     # pannello Output (nessun oggetto selezionato): un solo file per il PDF/VT
     page.keyboard.press("Escape")
-    page.locator("#props label", has_text="Record per file").locator("input").fill("10000")
-    page.locator("#props label", has_text="Record per file").locator("input").press("Tab")
     expect(page.locator("#preflight")).to_contain_text("10000 record", timeout=20_000)
     page.screenshot(path=str(out / "editor-preflight.png"))
     start = time.time()
