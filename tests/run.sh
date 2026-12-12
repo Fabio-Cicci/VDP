@@ -1,6 +1,7 @@
 #!/bin/sh
 # Suite completa sul backend desktop (SQLite).
 set -e
+export VDP_LICENSE_ENFORCE=1
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 cp -r "$SRC/app" "$SRC/static" "$SRC/db" "$SRC/tests" "$SRC/fonts-ofl" "$T/"

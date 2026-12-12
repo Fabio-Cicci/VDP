@@ -23,6 +23,8 @@ from . import license as lic
 APP_NAME = "VDP"
 DEFAULT_SERVER = os.environ.get("VDP_LICENSE_SERVER", "https://vdp.example.com")
 TRIAL_DAYS = int(os.environ.get("VDP_TRIAL_DAYS", "10"))  # prova offline dal primo avvio; 0 = nessuna prova
+# Procedura di licenza sospesa: attiva solo con VDP_LICENSE_ENFORCE=1
+ENFORCE = os.environ.get("VDP_LICENSE_ENFORCE") == "1"
 CLOCK_SKEW = 86400  # tolleranza per l'orologio riportato indietro
 
 
@@ -134,6 +136,8 @@ def trial(now: int) -> dict:
 
 def status(now: int | None = None) -> dict:
     """Stato locale senza rete: 'trial', 'expired', 'none', 'active', 'readonly' o 'invalid'."""
+    if not ENFORCE:
+        return {"state": "active"}
     data = _read()
     if not data:
         return trial(now or int(time.time()))
