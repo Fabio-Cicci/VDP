@@ -33,11 +33,12 @@ body:has(.auth-card:not([hidden])) { min-height: 100vh; background: radial-gradi
 .auth-card input, .auth-card button { padding: 10px 12px }
 
 /* barra superiore */
-#app { display: grid; grid: auto auto 1fr / 260px 1fr 300px; height: 100vh }
+#app { display: grid; grid: auto auto auto 1fr / 260px 1fr 300px; height: 100vh }
 /* righe esplicite: banner licenza (anche nascosto), barra, area di lavoro. Senza, col banner la barra prendeva 1fr */
 #license { grid-row: 1 }
 #app > header { grid-row: 2 }
-@media (min-width: 1101px) { #left, #main, #right, #iview { grid-row: 3 } }
+@media (min-width: 1101px) { #left, #main, #right, #iview { grid-row: 4 } }
+#app > #tools { grid-column: 1 / -1; grid-row: 3 }
 header { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap }
 header button, header .btn, header select { background: transparent; border-color: transparent; color: var(--mute); padding: 6px 10px; font-size: 12.5px }
 header button:hover, header .btn:hover { color: var(--ink); background: var(--panel2); border-color: var(--line2) }
@@ -309,7 +310,7 @@ summary:has(.flag) { display: flex; align-items: center; gap: 6px }
 #props .colrow { gap: 4px } #props .colrow label { gap: 3px } #props .colrow input { padding: 6px 4px }
 
 /* ---- editor: barre collassabili ai lati, area centrale con strumenti, foglio e miniature */
-#eview { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: 270px minmax(0, 1fr) 320px; min-height: 0; position: relative }
+#eview { grid-column: 1 / -1; grid-row: 4; display: grid; grid-template-columns: 270px minmax(0, 1fr) 320px; min-height: 0; position: relative }
 #eview.noleft { grid-template-columns: 0 minmax(0, 1fr) 320px }
 #eview.noright { grid-template-columns: 270px minmax(0, 1fr) 0 }
 #eview.noleft.noright { grid-template-columns: 0 minmax(0, 1fr) 0 }

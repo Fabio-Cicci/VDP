@@ -40,14 +40,30 @@
     <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
     <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
     <button id="save" class="wr multi">Salva modello</button>
-    <button id="generate" class="primary wr">Genera PDF</button>
-    <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
     <button id="termsbtn" class="deskonly" title="Rileggi le condizioni d'uso">Condizioni</button>
     <button id="prefsbtn" title="Preferenze" aria-label="Preferenze">⚙</button>
     <span id="quota"></span>
     <button id="invite" class="wr" hidden>Invita</button>
     <button id="logout">Esci</button>
   </header>
+    <nav id="tools">
+      <div id="doctitle"><b>Nuovo documento</b><small>—</small></div>
+      <span class="seg" role="group" aria-label="Vista"><button id="vpage" class="on" type="button" title="Vista pagina: impaginazione dei campi">Pagina</button><button id="vsheet" type="button" title="Vista foglio: anteprima dell'output imposto">Foglio</button></span>
+      <span id="pagenav"><button id="pprev" class="icon" type="button" aria-label="Pagina precedente">◀</button><input id="page" type="number" min="1" value="1" aria-label="Pagina"><span id="pagecount"></span><button id="pnext" class="icon" type="button" aria-label="Pagina successiva">▶</button></span>
+      <span id="sheetnav" hidden><button id="sprev" class="icon" type="button" aria-label="Foglio precedente">◀</button><input id="sideno" type="number" min="1" value="1" aria-label="Foglio"><span id="sidecount"></span><button id="snext" class="icon" type="button" aria-label="Foglio successivo">▶</button></span>
+      <span class="sep"></span>
+      <button id="preview" class="tog icon" type="button" aria-pressed="false" title="Anteprima con i dati del record"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> Anteprima</button>
+      <span class="recbox" title="Record da visualizzare in anteprima">Record <button id="rprev" class="icon" type="button" aria-label="Record precedente">◀</button><input id="recshow" type="text" inputmode="numeric" value="1/1" aria-label="Record"><input id="record" type="hidden" value="1"><button id="rnext" class="icon" type="button" aria-label="Record successivo">▶</button></span>
+      <button id="edit" hidden type="button">Torna all'editor</button><button id="bleedbtn" hidden type="button"></button>
+      <span class="sep"></span>
+      <button id="trimtog" class="tog icon on" type="button" aria-pressed="true" title="Monitor: rifilo e abbondanza"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10"/><path d="M3 7h2M3 17h2M19 7h2M19 17h2M7 3v2M17 3v2M7 19v2M17 19v2"/></svg></button>
+      <button id="rulers" class="tog icon" type="button" aria-pressed="false" title="Righelli (zero in alto a sinistra): trascina dal righello per creare una guida"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 7v4M10 7v3M14 7v4M18 7v3"/></svg></button>
+      <button id="magnet" class="tog icon" type="button" aria-pressed="false" title="Guide: spente. Clic per mostrarle"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v9a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg></button>
+      <span class="zoombox"><button id="zoomout" class="icon" type="button" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="zoomin" class="icon" type="button" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="zoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = dimensione reale"><span>%</span><button id="zoomfit" type="button" title="Adatta alla finestra">Adatta</button></span>
+      <span class="sp"></span>
+      <button id="generate" class="primary wr">▶ Genera PDF</button>
+      <button id="savepdf" title="Salva il PDF generato">Esporta PDF…</button>
+    </nav>
   <div id="eview">
     <button type="button" id="togleft" class="edgebtn" aria-label="Comprimi o espandi la barra sinistra" title="Comprimi o espandi la barra sinistra">◀</button>
     <button type="button" id="togright" class="edgebtn" aria-label="Comprimi o espandi la barra destra" title="Comprimi o espandi la barra destra">▶</button>
@@ -70,28 +86,16 @@
     <div id="preflight"><p class="hint">Carica PDF e dati.</p></div>
   </aside>
   <main id="main">
-    <nav id="tools">
-      <span class="seg" role="group" aria-label="Vista"><button id="vpage" class="on" type="button" title="Vista pagina: impaginazione dei campi">Pagina</button><button id="vsheet" type="button" title="Vista foglio: anteprima dell'output imposto">Foglio</button></span>
-      <span id="pagenav"><button id="pprev" class="icon" type="button" aria-label="Pagina precedente">◀</button><input id="page" type="number" min="1" value="1" aria-label="Pagina"><span id="pagecount"></span><button id="pnext" class="icon" type="button" aria-label="Pagina successiva">▶</button></span>
-      <span id="sheetnav" hidden><button id="sprev" class="icon" type="button" aria-label="Foglio precedente">◀</button><input id="sideno" type="number" min="1" value="1" aria-label="Foglio"><span id="sidecount"></span><button id="snext" class="icon" type="button" aria-label="Foglio successivo">▶</button></span>
-      <span class="sep"></span>
-      <button id="preview" class="tog icon" type="button" aria-pressed="false" title="Anteprima con i dati del record"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> Anteprima</button>
-      <span class="recbox" title="Record da visualizzare in anteprima">Record <button id="rprev" class="icon" type="button" aria-label="Record precedente">◀</button><input id="recshow" type="text" inputmode="numeric" value="1/1" aria-label="Record"><input id="record" type="hidden" value="1"><button id="rnext" class="icon" type="button" aria-label="Record successivo">▶</button></span>
-      <button id="edit" hidden type="button">Torna all'editor</button><button id="bleedbtn" hidden type="button"></button>
-      <span class="sep"></span>
-      <button id="trimtog" class="tog icon on" type="button" aria-pressed="true" title="Monitor: rifilo e abbondanza"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10"/><path d="M3 7h2M3 17h2M19 7h2M19 17h2M7 3v2M17 3v2M7 19v2M17 19v2"/></svg></button>
-      <button id="rulers" class="tog icon" type="button" aria-pressed="false" title="Righelli (zero in alto a sinistra): trascina dal righello per creare una guida"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 7v4M10 7v3M14 7v4M18 7v3"/></svg></button>
-      <button id="magnet" class="tog icon" type="button" aria-pressed="false" title="Guide: spente. Clic per mostrarle"><svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v9a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg></button>
-      <span class="zoombox"><button id="zoomout" class="icon" type="button" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="zoomin" class="icon" type="button" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="zoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = dimensione reale"><span>%</span><button id="zoomfit" type="button" title="Adatta alla finestra">Adatta</button></span>
-    </nav>
     <div id="viewport">
       <div id="stage"><img id="bg" alt=""><div id="bleedbox" hidden></div><div id="trim" hidden></div><div id="layer"></div><div id="guides"></div>
         <canvas id="rulerx" class="ruler" hidden></canvas><canvas id="rulery" class="ruler" hidden></canvas></div>
       <div id="sheetview" hidden></div>
     </div>
     <div id="strip" aria-label="Pagine del PDF (doppio clic per aprire)"></div>
+    <div id="status"></div>
   </main>
   <aside id="right">
+    <div id="inspTabs" class="seg" role="tablist"><button type="button" data-tab="object" class="on">Oggetto</button><button type="button" data-tab="doc">Documento</button><button type="button" data-tab="output">Output</button></div>
     <div id="coords"></div>
     <div id="props"></div>
     <h2>Lavori</h2><div class="jobs"></div>

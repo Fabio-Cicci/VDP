@@ -110,6 +110,7 @@ with sync_playwright() as p:
     page.press("#zoom", "Enter")
     before = page.locator(".el").first.bounding_box()["x"] - page.locator("#stage").bounding_box()["x"]
     page.keyboard.press("Escape")
+    page.click("#inspTabs [data-tab=doc]")
     page.locator("#props button", has_text="Abbondanze del PDF").click()
     page.select_option("#bleeddlg [name=mode]", "mirror")
     page.click("#bleeddlg button.primary")

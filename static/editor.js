@@ -11,7 +11,7 @@ const DEFAULT_OUTPUT = { mode: "none", sheet_w: 320, sheet_h: 450, cols: 2, rows
   signature: false, sheets: 8, bleed: 0, marks: true, mark_length: 5, mark_offset: 3, mark_width: 0.25 };
 Object.assign(state, { output: { ...DEFAULT_OUTPUT }, export: { name: "{lavoro}_{numero}", split: WHOLE },
   guides: { x: [], y: [] }, view: "page", side: 0 });
-const ui = { zoom: "fit", rulers: false, magnet: 0, trim: true, preview: false, clip: null, check: null };
+const ui = { tab: "object", lastSel: null, zoom: "fit", rulers: false, magnet: 0, trim: true, preview: false, clip: null, check: null };
 
 const round = v => Math.round(v * 10) / 10;
 const place = (d, b) => Object.assign(d.style, { left: b.x * PX + "px", top: b.y * PX + "px", width: b.w * PX + "px", height: b.h * PX + "px" });
@@ -27,9 +27,13 @@ function select(options, value, onchange) {
 
 // ---- nome del documento: proposto a Salva ed Esporta
 state.docName = DOC_NAME;
-$("#docname").oninput = e => { state.docName = e.target.value; };
+$("#docname").oninput = e => { state.docName = e.target.value; title(); };
 $("#docname").onblur = e => { state.docName = e.target.value = e.target.value.trim() || DOC_NAME; };
-const setDocName = name => { state.docName = $("#docname").value = name || DOC_NAME; };
+const setDocName = name => { state.docName = $("#docname").value = name || DOC_NAME; title(); };
+function title() {
+  $("#doctitle b").textContent = state.docName || DOC_NAME;
+  $("#doctitle small").textContent = state.pdf ? `${state.pdf.name}${state.data ? ` · ${state.data.name === COPIES ? "copie" : "dati"}: ${state.data.meta.records} record` : ""}` : "—";
+}
 
 // ---- barre laterali collassabili
 for (const [btn, side, open, shut] of [["#togleft", "left", "◀", "▶"], ["#togright", "right", "▶", "◀"]]) {
@@ -45,7 +49,7 @@ function files() {
   $("#copies").hidden = state.data?.name !== COPIES; // dati generati: si cambia solo il numero di copie
   $("#remap").hidden = !state.data || state.data.name === COPIES;
   $("#pdfname").textContent = state.pdf?.name || "—";
-  recShow();
+  recShow(); title();
   $("#dataname").textContent = state.data ? `${state.data.name === COPIES ? "Copie" : state.data.name} (${state.data.meta.records} record)` : "—";
   $("#imgname").textContent = state.images?.name || "—";
   const p = state.pdf?.meta.pages[0];
@@ -63,8 +67,7 @@ function columns() {
     if (!items.length) return null;
     const box = h("details", {}, h("summary", {}, `${label} `, h("small", {}, String(items.length))),
       ...items.map(([c, i]) => {
-        const d = h("div", { className: "field", draggable: true }, h("b", {}, c.name), h("small", {}, c.sample),
-          select(TYPES, c.type, v => { c.type = v; columns(); }));
+        const d = h("div", { className: "field", draggable: true, title: `${c.name}: ${c.sample}` }, h("b", {}, c.name), h("small", {}, TYPES[c.type]));
         d.dataset.type = c.type;
         d.ondragstart = e => e.dataTransfer.setData("text/plain", String(i));
         return d;
@@ -154,6 +157,8 @@ function showPage() {
   PX = ui.zoom === "fit" ? fitScale(p.w, p.h) : 96 / 25.4 * ui.zoom;
   if (ui.zoom === "fit") $("#zoom").value = Math.round(PX / (96 / 25.4) * 100);
   $("#pagecount").textContent = "/ " + state.pdf.meta.pages.length;
+  $("#status").replaceChildren(...[`Pagina ${pageNo()} di ${state.pdf.meta.pages.length}`, `${p.trim[2].toFixed(1)} × ${p.trim[3].toFixed(1)} mm`,
+    (p.bleed && Math.abs(p.bleed[2] - p.trim[2]) > .1) ? `Abbondanza ${((p.bleed[2] - p.trim[2]) / 2).toFixed(1)} mm` : "", `Zoom ${Math.round(PX / (96 / 25.4) * 100)} %`].filter(Boolean).map(t => h("span", {}, t)));
   const [tx, ty, tw, th] = p.trim;
   const bleeds = tx > 0.1 || ty > 0.1 || p.w - tw > 0.1;
   $("#trim").hidden = !bleeds || !ui.trim;
@@ -450,16 +455,22 @@ function fontRow(style) {
 
 function coords() {
   const el = state.selected;
-  if (!el) return $("#coords").replaceChildren();
+  if (!el || ui.tab !== "object") return $("#coords").replaceChildren();
   $("#coords").replaceChildren(h("h2", {}, "Posizione (mm)"),
     pairRow(["X mm", el.box, "x", ICON.x], ["Y mm", el.box, "y", ICON.y]),
     pairRow(["Larghezza", el.box, "w", ICON.w], ["Altezza", el.box, "h", ICON.h]));
 }
 
+// ispettore a schede: Oggetto (selezione), Documento (PDF di base), Output (imposizione)
+for (const b of document.querySelectorAll("#inspTabs button")) b.onclick = () => { ui.tab = b.dataset.tab; props(); };
 function props() {
-  coords();
   const el = state.selected, box = $("#props");
-  if (!el) return box.replaceChildren(...outputPanel());
+  if (el !== ui.lastSel) { ui.lastSel = el; ui.tab = el ? "object" : ui.tab === "object" ? "output" : ui.tab; }
+  if (!el && ui.tab === "object") ui.tab = "output";
+  for (const b of document.querySelectorAll("#inspTabs button")) b.classList.toggle("on", b.dataset.tab === ui.tab);
+  coords();
+  if (ui.tab === "doc") return box.replaceChildren(...documentPanel());
+  if (ui.tab === "output" || !el) return box.replaceChildren(...outputPanel());
   el.style ??= {}; el.counter ??= { start: 1, step: 1, repeat: 1 }; el.format ??= { ...FORMAT_BASE, thousands: "", decimals: 2, decimal_in: "," };
   const st = el.style;
   st.cmyk ??= [0, 0, 0, 100];
@@ -590,10 +601,16 @@ function outputPanel() {
     if (o.marks) out.push(h("div", { className: "colrow" }, num("Lungh.", "mark_length", { min: 0.5, title: "Lunghezza mm" }), num("Dist.", "mark_offset", { min: 0, title: "Distanza dal rifilo mm" })),
       num("Spessore pt", "mark_width", { min: 0.05, step: 0.05 }));
   }
+  return out;
+}
+function documentPanel() {
   const bleedBtn = h("button", { type: "button", title: "Definisce o genera le abbondanze del PDF di base" }, "Abbondanze del PDF…");
   bleedBtn.onclick = () => $("#bleedbtn").click();
-  out.push(h("h2", {}, "PDF di base"), bleedBtn, ...boxInfo());
-  return out;
+  const p = state.pdf?.meta.pages[0];
+  return [h("h2", {}, "PDF di base"),
+    ...(p ? [row("Pagine", h("b", {}, String(state.pdf.meta.pages.length))), row("Formato", h("b", {}, `${p.trim[2].toFixed(1)} × ${p.trim[3].toFixed(1)} mm`))] : []),
+    bleedBtn, ...boxInfo(),
+    h("p", { className: "hint" }, "Nome e posizione del file si scelgono all'esportazione.")];
 }
 function boxInfo() {
   const p = pageMeta();
