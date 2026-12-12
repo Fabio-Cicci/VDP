@@ -35,6 +35,15 @@ function title() {
   $("#doctitle small").textContent = state.pdf ? `${state.pdf.name}${state.data ? ` · ${state.data.name === COPIES ? "copie" : "dati"}: ${state.data.meta.records} record` : ""}` : "—";
 }
 
+// ---- menu dell'applicazione (nuovo, apri, salva, chiudi, preferenze): si apre dal pulsante della barra strumenti
+$("#menubtn").onclick = e => { e.stopPropagation(); $("#appmenu").classList.toggle("open"); };
+document.addEventListener("click", e => {
+  const m = $("#appmenu");
+  if (m.classList.contains("open") && (!m.contains(e.target) || (e.target.closest("button, .btn, a") && !e.target.closest("select")))) m.classList.remove("open");
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#appmenu").classList.remove("open"); });
+$("#sidebtn").onclick = () => $("#togleft").click();
+
 // ---- barre laterali collassabili
 for (const [btn, side, open, shut] of [["#togleft", "left", "◀", "▶"], ["#togright", "right", "▶", "◀"]]) {
   $(btn).onclick = () => {
@@ -50,8 +59,11 @@ function files() {
   $("#remap").hidden = !state.data || state.data.name === COPIES;
   $("#pdfname").textContent = state.pdf?.name || "—";
   recShow(); title();
-  $("#dataname").textContent = state.data ? `${state.data.name === COPIES ? "Copie" : state.data.name} (${state.data.meta.records} record)` : "—";
-  $("#imgname").textContent = state.images?.name || "—";
+  $("#dataname").textContent = state.data ? (state.data.name === COPIES ? "Copie" : state.data.name) : "—";
+  $("#pdfcount").textContent = state.pdf ? `${state.pdf.meta.pages.length} pag.` : "";
+  $("#datacount").textContent = state.data ? `${state.data.meta.records} record` : "";
+  $("#imgname").textContent = state.images?.name || "Nessuna immagine";
+  $("#imgname").classList.toggle("none", !state.images);
   const p = state.pdf?.meta.pages[0];
   $("#files").textContent = p ? `${state.pdf.meta.pages.length} pag. · ${p.trim[2].toFixed(1)} × ${p.trim[3].toFixed(1)} mm`
     + (state.pdf.meta.pages.some(x => x.rotate) ? " · pagine ruotate" : "") : "";
@@ -157,8 +169,8 @@ function showPage() {
   PX = ui.zoom === "fit" ? fitScale(p.w, p.h) : 96 / 25.4 * ui.zoom;
   if (ui.zoom === "fit") $("#zoom").value = Math.round(PX / (96 / 25.4) * 100);
   $("#pagecount").textContent = "/ " + state.pdf.meta.pages.length;
-  $("#status").replaceChildren(...[`Pagina ${pageNo()} di ${state.pdf.meta.pages.length}`, `${p.trim[2].toFixed(1)} × ${p.trim[3].toFixed(1)} mm`,
-    (p.bleed && Math.abs(p.bleed[2] - p.trim[2]) > .1) ? `Abbondanza ${((p.bleed[2] - p.trim[2]) / 2).toFixed(1)} mm` : "", `Zoom ${Math.round(PX / (96 / 25.4) * 100)} %`].filter(Boolean).map(t => h("span", {}, t)));
+  $("#statustxt").replaceChildren(...[`Pagina ${pageNo()} di ${state.pdf.meta.pages.length}`, `${p.trim[2].toFixed(1)} × ${p.trim[3].toFixed(1)} mm`,
+    (p.bleed && Math.abs(p.bleed[2] - p.trim[2]) > .1) ? `Abbondanza ${((p.bleed[2] - p.trim[2]) / 2).toFixed(1)} mm` : ""].filter(Boolean).map(t => h("span", {}, t)));
   const [tx, ty, tw, th] = p.trim;
   const bleeds = tx > 0.1 || ty > 0.1 || p.w - tw > 0.1;
   $("#trim").hidden = !bleeds || !ui.trim;
@@ -364,13 +376,14 @@ $("#layer").addEventListener("pointerdown", e => { if (e.target === $("#layer"))
 // ---- pannello destro
 const row = (label, node) => h("label", {}, label, node);
 function input(label, obj, key, type = "text", extra = {}) {
-  const i = h("input", { type, step: "any", ...extra });
+  const { unit, ...attrs } = extra;
+  const i = h("input", { type, step: "any", ...attrs });
   if (type === "checkbox") i.checked = !!obj[key]; else i.value = obj[key] ?? "";
   i.onchange = () => {
     obj[key] = type === "checkbox" ? i.checked : type === "number" ? Number(i.value) : i.value;
     changed(); if (type === "checkbox") props();
   };
-  return row(label, i);
+  return row(label, type === "number" ? numField(i, unit || "") : i);
 }
 // senza file dati le copie sono il numero di valori tra inizio e fine del numeratore
 function counterInput(label, el, key, extra) {
@@ -453,12 +466,23 @@ function fontRow(style) {
   return row("Font", h("span", { className: "fontsel" }, s, b));
 }
 
+// campo numerico con unità e pulsanti ▲▼ disegnati dall'app (uguali su ogni sistema)
+function numField(i, unit = "") {
+  const up = h("button", { type: "button", tabIndex: -1, ariaLabel: "Aumenta" }, "▲"), down = h("button", { type: "button", tabIndex: -1, ariaLabel: "Diminuisci" }, "▼");
+  const bump = dir => () => { dir > 0 ? i.stepUp() : i.stepDown(); i.dispatchEvent(new Event("change")); };
+  up.onclick = bump(1); down.onclick = bump(-1);
+  const wrap = h("span", { className: "numf" }, i, ...(unit ? [h("em", {}, unit)] : []), h("span", { className: "stp" }, up, down));
+  return wrap;
+}
 function coords() {
   const el = state.selected;
   if (!el || ui.tab !== "object") return $("#coords").replaceChildren();
-  $("#coords").replaceChildren(h("h2", {}, "Posizione (mm)"),
-    pairRow(["X mm", el.box, "x", ICON.x], ["Y mm", el.box, "y", ICON.y]),
-    pairRow(["Larghezza", el.box, "w", ICON.w], ["Altezza", el.box, "h", ICON.h]));
+  const f = (label, key) => {
+    const i = h("input", { type: "number", step: "0.1", value: el.box[key] });
+    i.onchange = () => { el.box[key] = Number(i.value); changed(); };
+    return row(label, numField(i, "mm"));
+  };
+  $("#coords").replaceChildren(h("h2", {}, "Posizione"), f("X", "x"), f("Y", "y"), f("Larghezza", "w"), f("Altezza", "h"));
 }
 
 // ispettore a schede: Oggetto (selezione), Documento (PDF di base), Output (imposizione)
@@ -468,6 +492,7 @@ function props() {
   if (el !== ui.lastSel) { ui.lastSel = el; ui.tab = el ? "object" : ui.tab === "object" ? "output" : ui.tab; }
   if (!el && ui.tab === "object") ui.tab = "output";
   for (const b of document.querySelectorAll("#inspTabs button")) b.classList.toggle("on", b.dataset.tab === ui.tab);
+  for (const f of document.querySelectorAll("#columns .field")) f.classList.toggle("sel", !!el && f.querySelector("b").textContent === el.source);
   coords();
   if (ui.tab === "doc") return box.replaceChildren(...documentPanel());
   if (ui.tab === "output" || !el) return box.replaceChildren(...outputPanel());
@@ -497,8 +522,8 @@ function props() {
   if (textual) {
     out.push(h("h3", {}, "Carattere"), fontRow(st),
       flags(st, [["bold", "Grassetto", "<b>B</b>"], ["italic", "Corsivo", "<i>I</i>"], ["underline", "Sottolineato", "<u>U</u>"], ["strike", "Barrato", "<s>S</s>"]]),
-      input("Dimensione (pt)", st, "size", "number", { min: 1 }), input("Interlinea (× dimensione)", st, "leading", "number", { min: 0.5, step: 0.05 }),
-      input("Spaziatura (pt)", st, "tracking", "number", { step: 0.1, min: -20, max: 100 }),
+      input("Dimensione", st, "size", "number", { min: 1, unit: "pt" }), input("Interlinea (× dimensione)", st, "leading", "number", { min: 0.5, step: 0.05 }),
+      input("Spaziatura", st, "tracking", "number", { step: 0.1, min: -20, max: 100, unit: "pt" }),
       choice("Maiuscole", st, "case", { none: "Come nel testo", upper: "MAIUSCOLE", lower: "minuscole", smallcaps: "Maiuscoletto" }),
       h("h3", {}, "Paragrafo"), seg(st, "align", ALIGN), seg(st, "valign", VALIGN),
       input("A capo automatico", el, "wrap", "checkbox"),
@@ -566,7 +591,7 @@ function outputPanel() {
   const num = (label, key, opts = {}) => {
     const i = h("input", { type: "number", step: "any", ...opts, value: o[key] });
     i.onchange = () => { set(key, Number(i.value)); props(); };
-    return row(label, i);
+    return row(label, numField(i));
   };
   const flag = (label, key) => {
     const i = h("input", { type: "checkbox", checked: !!o[key] });

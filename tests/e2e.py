@@ -142,14 +142,17 @@ with sync_playwright() as p:
     expect(page.locator("#sideno")).to_have_value("2")
     page.click("#vpage")
     page.locator("#props label", has_text="Tipo").locator("select").select_option("none")
+    page.click("#menubtn")
     page.click("#save")
     page.fill("#askdlg input", "Modello à €")  # accenti ed euro fino al database
     page.click("#askdlg [value=ok]")
     expect(page.locator("#tpl")).to_contain_text("Modello à €")
     # nuovo lavoro dal modello salvato; annullando si torna a quello aperto
+    page.click("#menubtn")
     page.click("#newjob")
     page.click("#wz-cancel")
     expect(page.locator(".el")).to_have_count(4)
+    page.click("#menubtn")
     page.click("#newjob")
     page.select_option("#wz-tpl", label="Modello à €")
     page.set_input_files("#wz-data", str(out / "dati.csv"))

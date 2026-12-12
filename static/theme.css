@@ -93,6 +93,7 @@ nav .sep { background: var(--line) }
 .el i { background: #fff; border: 1.5px solid var(--accent); border-radius: 50%; width: 9px; height: 9px; right: -5px; bottom: -5px }
 
 /* pannelli proprietà e impostazioni: etichetta a sinistra, valore a destra, come in un ispettore */
+#coords > label { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 7px; color: var(--mute); text-align: right }
 #props > label:not(.flag), #props details > label:not(.flag), #impose label:not(.flag):not(.inl), #impose details > label:not(.flag) { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 7px; color: var(--mute) }
 #props > label:not(.flag) > :is(input:not([type=checkbox]), select), #props details > label:not(.flag) > :is(input:not([type=checkbox]), select), #impose label:not(.flag) > :is(input:not([type=checkbox]), select) { width: 100%; text-align: left }
 #props > label:not(.flag), #props details > label:not(.flag), #impose label:not(.flag) { text-align: right }
@@ -182,3 +183,40 @@ header { padding: 6px 14px; gap: 6px; border-bottom: 0; min-height: 40px }
 .filerow:nth-of-type(3) span { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23007aff' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3' width='12' height='10' rx='1.5'/%3E%3Ccircle cx='6' cy='7' r='1'/%3E%3Cpath d='M3 12l3.5-3 2.5 2 2-1.5 3 2.5'/%3E%3C/svg%3E") }
 #left h2 { text-transform: uppercase; letter-spacing: .03em; font-size: 10.5px }
 .field[data-static] small { display: none }
+
+/* ---- rifinitura finale sul mockup ---- */
+#appmenu { display: none }
+#appmenu.open { position: fixed; z-index: 30; top: 52px; left: 12px; display: grid; gap: 2px; width: 230px; padding: 6px; background: var(--panel); border: .5px solid var(--line2); border-radius: 10px; box-shadow: 0 0 0 .5px rgba(0,0,0,.15), 0 12px 40px rgba(0,0,0,.28); flex-wrap: nowrap }
+#appmenu .logo { padding: 6px 8px 8px; margin: 0; border-bottom: 1px solid var(--line); margin-bottom: 4px }
+#appmenu button, #appmenu .btn, #appmenu select { width: 100%; text-align: left; justify-content: flex-start; background: transparent; border: 0; box-shadow: none; border-radius: 6px; padding: 5px 8px; font-weight: 500; color: var(--ink) }
+#appmenu button:hover, #appmenu .btn:hover { background: var(--accent); color: #fff }
+#appmenu select { background: var(--panel) var(--chev) no-repeat right 9px center; border: .5px solid var(--line2) }
+#appmenu #quota { margin: 4px 8px 2px; max-width: none; font-size: 11px; color: var(--mute) }
+#appmenu .primary { background: transparent; color: var(--ink) }
+#appmenu .primary:hover { background: var(--accent); color: #fff }
+#appmenu [hidden] { display: none }
+#menubtn, #sidebtn { width: 30px; padding: 0; display: inline-grid; place-items: center }
+#doctitle { margin-right: 0 }
+#status .zoombox { display: inline-flex; align-items: center; gap: 4px }
+#status .zoombox button { min-height: 20px; padding: 1px 6px; box-shadow: none; background: transparent; border-color: transparent }
+#status .zoombox input { width: 48px; min-height: 20px; padding: 1px 4px; text-align: right }
+#statustxt { display: flex; gap: 18px }
+#status .sp { flex: 1 }
+
+/* campi numerici: valore, unità e ▲▼ disegnati dall'app */
+.numf { position: relative; display: flex; align-items: center; width: 100% }
+.numf input { flex: 1; min-width: 0; padding-right: 8px; -moz-appearance: textfield; appearance: textfield }
+.numf input::-webkit-outer-spin-button, .numf input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0 }
+.numf em { position: absolute; right: 26px; color: var(--mute); font-style: normal; pointer-events: none }
+.numf .stp { display: grid; margin-left: 4px; gap: 1px }
+.numf .stp button { width: 15px; height: 11px; min-height: 0; padding: 0; font-size: 6px; line-height: 1; color: var(--mute); border-radius: 3px; box-shadow: none; background: var(--panel2) }
+.colrow .numf .stp, .cross .numf .stp { display: none }
+#props .numf input, #coords .numf input { padding-right: 30px }
+
+/* file e campi nell'elenco */
+.filerow { grid-template-columns: 18px minmax(0, 1fr) auto auto }
+.filerow small { color: var(--mute); font-size: 11px; white-space: nowrap }
+#left .filerow b.none { color: var(--mute); font-weight: 400 }
+.field.sel { background: var(--rowsel) }
+
+#app > header#appmenu:not(.open) { display: none }
