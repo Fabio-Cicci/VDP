@@ -404,3 +404,8 @@ table.boxes { width: 100%; font-size: 12px; color: var(--mute) } table.boxes td:
 .docname input { font-weight: 600 }
 #vtdlg > label, #vtdlg #expsplit label, #vtdlg #vtmodes label { display: block; margin: 6px 0 }
 #vtdlg [name=exppages] { width: 80px; margin: 0 4px }
+
+.fgroup { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 6px 0; margin: 0 }
+.fgroup > summary { display: flex; align-items: center; gap: 6px; padding: 3px 2px }
+.fgroup > summary small { margin-left: auto; color: var(--mute); font-weight: 400 }
+.fgroup[open] > summary { margin-bottom: 7px }

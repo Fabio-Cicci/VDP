@@ -205,6 +205,7 @@ with sync_playwright() as p:
     page.click("#map-ok")
     page.wait_for_selector("#wizard", state="hidden")
     page.wait_for_function("document.querySelector('#bg').naturalWidth > 0")
+    page.evaluate("document.querySelectorAll('#columns details').forEach(d => d.open = true)")
     box = page.locator("#stage").bounding_box()
     at = lambda fx, fy: {"x": box["width"] * fx, "y": box["height"] * fy}
     for src, x, y in [("#columns .field >> nth=0", 0.06, 0.22), ("#columns .field >> nth=1", 0.06, 0.45), ("#columns .field >> nth=2", 0.5, 0.45), ("[data-counter]", 0.55, 0.15)]:

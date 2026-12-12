@@ -50,6 +50,7 @@ with sync_playwright() as p:
     expect(page.locator("#pdfname")).to_contain_text("biglietto")
     expect(page.locator("#columns .field")).to_have_count(3)
     page.wait_for_function("document.querySelector('#bg').naturalWidth > 0")
+    page.evaluate("document.querySelectorAll('#columns details').forEach(d => d.open = true)")  # i gruppi partono chiusi
     box = page.locator("#stage").bounding_box()
     at = lambda fx, fy: {"x": box["width"] * fx, "y": box["height"] * fy}
     drops = [("#columns .field >> nth=0", 0.05, 0.2), ("#columns .field >> nth=1", 0.05, 0.45),

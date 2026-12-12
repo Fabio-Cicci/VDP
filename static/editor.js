@@ -53,16 +53,27 @@ function files() {
     + (state.pdf.meta.pages.some(x => x.rotate) ? " · pagine ruotate" : "") : "";
   updateButtons();
 }
+// campi del file dati raggruppati per tipo; ogni gruppo si apre con la linguetta (lo stato resta tra i ridisegni)
+const GROUPS = { text: "Testo", number: "Numeri", image: "Immagini", barcode: "Codici a barre" };
+const openGroups = new Set();
 function columns() {
   const list = state.data.meta.columns.map((c, i) => [c, i]).filter(([c]) => c.enabled !== false);
-  $("#columns").replaceChildren(...list.map(([c, i]) => {
-    const d = h("div", { className: "field", draggable: true }, h("b", {}, c.name), h("small", {}, c.sample),
-      select(TYPES, c.type, v => (c.type = d.dataset.type = v)));
-    d.dataset.type = c.type;
-    d.ondragstart = e => e.dataTransfer.setData("text/plain", String(i));
-    return d;
-  }));
-  if (!list.length) $("#columns").replaceChildren(h("p", { className: "hint" }, "Nessun campo attivo."));
+  const groups = Object.entries(GROUPS).map(([type, label]) => {
+    const items = list.filter(([c]) => c.type === type);
+    if (!items.length) return null;
+    const box = h("details", {}, h("summary", {}, `${label} `, h("small", {}, String(items.length))),
+      ...items.map(([c, i]) => {
+        const d = h("div", { className: "field", draggable: true }, h("b", {}, c.name), h("small", {}, c.sample),
+          select(TYPES, c.type, v => { c.type = v; columns(); }));
+        d.dataset.type = c.type;
+        d.ondragstart = e => e.dataTransfer.setData("text/plain", String(i));
+        return d;
+      }));
+    box.className = "fgroup"; box.open = openGroups.has(type);
+    box.ontoggle = () => (box.open ? openGroups.add(type) : openGroups.delete(type));
+    return box;
+  }).filter(Boolean);
+  $("#columns").replaceChildren(...(groups.length ? groups : [h("p", { className: "hint" }, "Nessun campo attivo.")]));
 }
 $("[data-counter]").ondragstart = e => e.dataTransfer.setData("text/plain", "counter");
 $("[data-static=text]").ondragstart = e => e.dataTransfer.setData("text/plain", "text");
@@ -244,11 +255,13 @@ $("#stage").ondrop = e => {
   if (!state.pdf || (!col && !["counter", "text"].includes(key))) return toast("Carica prima il PDF e i dati");
   const r = $("#layer").getBoundingClientRect();
   const type = col ? col.type : key;
-  const size = { barcode: [45, 18], image: [30, 30] }[type] || [50, 7];
+  const content = col ? `<<${col.name}>>` : key === "counter" ? "<<numeratore>>" : "Testo";
+  // testo e numeri: il riquadro contiene solo la variabile (o il valore d'esempio, se più lungo)
+  const size = { barcode: [45, 18], image: [30, 30] }[type] || fitBox(col && col.sample.length > content.length ? col.sample : content, 11);
   const font = state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0];
   const el = {
     page: pageNo(), type, source: col ? col.name : "",
-    content: col ? `<<${col.name}>>` : key === "counter" ? "<<numeratore>>" : "Testo",
+    content,
     box: { x: round((e.clientX - r.left) / PX), y: round((e.clientY - r.top) / PX), w: size[0], h: size[1] },
     style: { font, size: 11, cmyk: [0, 0, 0, 100], align: "left", valign: "top", min_size: 6, leading: 1.2 },
     format: { thousands: type === "number" ? "." : "", decimal: ",", decimals: 2, decimal_in: col?.decimal_in || ",", pad: type === "counter" ? 4 : 0, prefix: "", suffix: "" },
@@ -258,6 +271,13 @@ $("#stage").ondrop = e => {
   state.elements.push(el);
   select1(el);
 };
+// ingombro minimo di una riga di testo (mm): larghezza misurata + margine, altezza = interlinea
+function fitBox(text, pt) {
+  const c = (fitBox.ctx ??= document.createElement("canvas").getContext("2d"));
+  c.font = `${pt}pt sans-serif`;
+  const w = c.measureText(text).width * 25.4 / 96 * 1.1 + 2;
+  return [Math.max(10, Math.ceil(w * 2) / 2), Math.round((pt * 1.2 * 25.4 / 72 + 1.5) * 10) / 10];
+}
 function select1(el) { state.selected = el; draw(); props(); }
 function changed() { draw(); schedule(); }
 
@@ -457,7 +477,9 @@ function props() {
   }
   if (el.type !== "counter") out.push(row("Tipo", select(TYPES, el.type, v => {
     el.type = v;
-    if (v === "barcode") el.box.h = Math.max(el.box.h, 15);
+    // il riquadro di testo è minimo: cambiando tipo prende l'ingombro adatto
+    const min = { barcode: [45, 15], image: [30, 30] }[v];
+    if (min) { el.box.w = Math.max(el.box.w, min[0]); el.box.h = Math.max(el.box.h, min[1]); }
     changed(); props();
   })));
   const textual = ["text", "number", "counter"].includes(el.type);
