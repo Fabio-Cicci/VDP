@@ -1,0 +1,122 @@
+/* Tema condiviso VDP / Impose: stessa grafica su macOS e Windows.
+   Font incorporato, controlli disegnati dall'app (niente controlli nativi del sistema), accento blu. */
+@font-face { font-family: "Inter"; font-weight: 400; src: url(/static/fonts/Inter-Regular.woff2) format("woff2") }
+@font-face { font-family: "Inter"; font-weight: 500; src: url(/static/fonts/Inter-Medium.woff2) format("woff2") }
+@font-face { font-family: "Inter"; font-weight: 600; src: url(/static/fonts/Inter-SemiBold.woff2) format("woff2") }
+@font-face { font-family: "Inter"; font-weight: 700; src: url(/static/fonts/Inter-Bold.woff2) format("woff2") }
+
+:root {
+  --bg: #ececee; --panel: #ffffff; --panel2: #f5f5f7; --side: #f0f0f4; --tool: #ececec; --canvas: #e3e3e6;
+  --line: #dcdce0; --line2: #c9c9ce; --ink: #1d1d1f; --mute: #6e6e73; --faint: #a1a1a6;
+  --accent: #007aff; --accent-ink: #fff; --accent-soft: #007aff24; --accent-dark: #0062cc; --rowsel: #007aff29;
+  --danger: #d70015; --warn: #b25000;
+  --seg: #e3e3e6; --shadow-btn: 0 .5px 1px rgba(0,0,0,.12);
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236e6e73' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body { font: 13px/1.4 Inter, sans-serif; letter-spacing: 0; background: var(--bg) }
+body:has(.auth-card:not([hidden])) { background: var(--bg) }
+
+/* controlli: stessa altezza e raggio ovunque */
+input, select, textarea, button, .btn { border-radius: 6px; padding: 4px 9px; min-height: 24px; border: .5px solid var(--line2); background: var(--panel); box-shadow: var(--shadow-btn); font-weight: 500 }
+input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea { background: var(--panel); box-shadow: inset 0 .5px 1px rgba(0,0,0,.1); font-weight: 400; padding: 3px 8px }
+input[type=file] { box-shadow: none }
+button:hover, .btn:hover { background: var(--panel2); border-color: var(--line2) }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft) }
+:focus-visible { outline: 2px solid var(--accent) }
+.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600 }
+.primary:hover { background: var(--accent-dark); border-color: transparent }
+select { appearance: none; -webkit-appearance: none; padding-right: 26px; background: var(--panel) var(--chev) no-repeat right 9px center }
+select option { background: var(--panel); color: var(--ink) }
+input[type=checkbox], input[type=radio] { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; min-height: 0; padding: 0; margin: 0; background: var(--panel); border: .5px solid var(--line2); box-shadow: inset 0 .5px 1px rgba(0,0,0,.1); display: inline-grid; place-items: center; vertical-align: -3px; flex: none }
+input[type=checkbox] { border-radius: 4px }
+input[type=radio] { border-radius: 50% }
+input[type=checkbox]:checked, input[type=radio]:checked { background: var(--accent); border-color: transparent; box-shadow: none }
+input[type=checkbox]:checked::after { content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg) translate(-1px, -1px) }
+input[type=radio]:checked::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #fff }
+input[type=range] { accent-color: var(--accent) }
+input[type=number] { -moz-appearance: textfield }
+a, .link { color: var(--accent) }
+::placeholder { color: var(--faint) }
+::selection { background: var(--accent-soft) }
+
+/* barre di scorrimento sottili, uguali ovunque */
+* { scrollbar-width: thin; scrollbar-color: #00000030 transparent }
+::-webkit-scrollbar { width: 10px; height: 10px }
+::-webkit-scrollbar-thumb { background: #00000030; border-radius: 6px; border: 2.5px solid transparent; background-clip: content-box }
+::-webkit-scrollbar-thumb:hover { background: #00000055; background-clip: content-box; border: 2.5px solid transparent }
+::-webkit-scrollbar-track { background: transparent }
+
+/* barra superiore */
+header { background: var(--tool); border-bottom: 1px solid var(--line); padding: 9px 14px; gap: 8px }
+header button, header .btn, header select { background: var(--panel); border-color: var(--line2); color: var(--ink); font-size: 13px; padding: 4px 11px; box-shadow: var(--shadow-btn) }
+header button:hover, header .btn:hover { background: var(--panel2); border-color: var(--line2) }
+header [data-view].primary { color: var(--ink); background: var(--panel); border-color: var(--line2); font-weight: 500 }
+header [data-view].primary { background: var(--seg); box-shadow: none }
+header .primary, header [data-view].primary.on { color: #fff; background: var(--accent); border-color: transparent }
+header .primary:hover { background: var(--accent-dark); color: #fff }
+.logo::before { background: var(--accent); border-radius: 4px }
+#quota { color: var(--mute) }
+
+/* barre laterali */
+aside { background: var(--side); padding: 12px }
+#right, #iright { background: var(--panel) }
+h2 { font-size: 11px; letter-spacing: .04em; font-weight: 600; margin: 16px 0 8px }
+#props h2 + h3, h3 { font-size: 12px; font-weight: 600; color: var(--ink); margin: 14px 0 7px; padding-top: 10px; border-top: 1px solid var(--line) }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 0 }
+
+/* campi trascinabili: righe d'elenco compatte */
+.field { background: var(--panel); border: .5px solid var(--line2); border-left: 3px solid var(--c, var(--accent)); border-radius: 7px; padding: 7px 10px; margin-bottom: 6px; box-shadow: var(--shadow-btn) }
+.field:hover { border-color: var(--c, var(--accent)); background: var(--panel) }
+.field select { margin-top: 5px; min-height: 22px; font-size: 12px }
+.fgroup > summary { font-weight: 600 }
+.fgroup { border-bottom: 1px solid var(--line) }
+
+/* controlli della vista: pillola della barra come toolbar nativa */
+nav { background: var(--panel); border: .5px solid var(--line2); border-radius: 9px; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 4px }
+nav button { padding: 3px 9px }
+nav .tog { background: transparent; box-shadow: none; border-color: transparent; color: var(--ink) }
+nav .tog:hover { background: var(--panel2) }
+nav .tog.on { color: var(--accent); background: var(--rowsel); border-color: transparent }
+nav .tog.half { border: .5px dashed var(--accent) }
+nav .seg { background: var(--seg); border: 0; border-radius: 7px; padding: 2px; gap: 1px }
+nav .seg button { background: transparent; border: 0; box-shadow: none; border-radius: 5px; padding: 2px 12px }
+nav .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 .5px 2px rgba(0,0,0,.25) }
+nav .sep { background: var(--line) }
+#viewport, #main, #imain { background: var(--canvas) }
+#stage { box-shadow: 0 0 0 .5px rgba(0,0,0,.2), 0 4px 18px rgba(0,0,0,.25) }
+#strip { background: var(--tool); border-top: 1px solid var(--line) }
+#strip figure, #thumbs figure, #sortgrid figure { background: var(--panel); border: .5px solid var(--line2); border-radius: 7px }
+#strip figure.on, #thumbs figure.on, #sortgrid figure.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--accent-soft) }
+
+/* oggetti sulla pagina: l'elemento selezionato è blu come nelle app di sistema */
+.el.on { border: 1.5px solid var(--accent); box-shadow: none }
+.el i { background: #fff; border: 1.5px solid var(--accent); border-radius: 50%; width: 9px; height: 9px; right: -5px; bottom: -5px }
+
+/* pannelli proprietà e impostazioni: etichetta a sinistra, valore a destra, come in un ispettore */
+#props > label:not(.flag), #props details > label:not(.flag), #impose label:not(.flag):not(.inl), #impose details > label:not(.flag) { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; align-items: center; margin-bottom: 7px; color: var(--mute) }
+#props > label:not(.flag) > :is(input:not([type=checkbox]), select), #props details > label:not(.flag) > :is(input:not([type=checkbox]), select), #impose label:not(.flag) > :is(input:not([type=checkbox]), select) { width: 100%; text-align: left }
+#props > label:not(.flag), #props details > label:not(.flag), #impose label:not(.flag) { text-align: right }
+#props label.flag, #impose label.flag { color: var(--ink) }
+details { background: var(--panel); border: .5px solid var(--line2); border-radius: 8px }
+summary::before { color: var(--mute) }
+.alignrow button[aria-pressed=true] { background: var(--rowsel); border-color: transparent; color: var(--accent) }
+.job { background: var(--panel); border: .5px solid var(--line2); border-radius: 8px }
+
+/* nuovo lavoro */
+#wizard { background: var(--panel) }
+.steps li { background: var(--panel2); border: 0; color: var(--faint) }
+.steps li::before { background: var(--seg) }
+.steps li.now { color: var(--ink); background: var(--panel2) }
+.drop { background: var(--panel2); border: 1.5px dashed var(--faint); border-radius: 12px }
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--accent); background: var(--accent-soft) }
+.drop em { background: var(--panel); border-radius: 12px; color: var(--accent) }
+.chosen { background: var(--panel2); border: .5px solid var(--line2) }
+
+/* finestre di dialogo e avvisi */
+dialog { border: .5px solid var(--line2); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.2), 0 20px 60px rgba(0,0,0,.35) }
+dialog::backdrop { background: rgba(0,0,0,.25); backdrop-filter: none }
+dialog h2 { font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink) }
+#toast { background: var(--ink); color: #fff; border: 0; box-shadow: 0 6px 24px rgba(0,0,0,.35) }
+.banner { background: #fff8e6; border-color: #f5c000 }
+.banner.trial { background: #e8f1ff; border-color: var(--accent); color: #0b3d80 }
+.frow.on { box-shadow: inset 3px 0 var(--accent) }
