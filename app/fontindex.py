@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 log = logging.getLogger("fonts")
-VERSION = 1  # da incrementare quando cambia ciò che _faces() estrae: la cache si ricostruisce
+VERSION = 2  # da incrementare quando cambia ciò che _faces() estrae: la cache si ricostruisce
 
 
 # ---- font attivi nel sistema operativo ---------------------------------------

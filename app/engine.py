@@ -1,4 +1,5 @@
 """Motore VDP: overlay ReportLab a blocchi + fondo condiviso come unico XObject."""
+import hashlib
 import io
 import os
 import re
@@ -140,10 +141,12 @@ class Spec(BaseModel):
 
 class FontRef(NamedTuple):
     path: Path
-    index: int  # faccia dentro una collezione .ttc; 0 per i .ttf
+    index: int  # faccia dentro una collezione .ttc/.otc; 0 per i font singoli
+    cff: bool = False  # OpenType con contorni CFF: per ReportLab si converte in TrueType (vedi _truetype)
 
 
-FONT_EXT = {".ttf", ".ttc"}
+FONT_EXT = {".ttf", ".ttc", ".otf", ".otc"}
+CFF_MAX_GLYPHS = 30_000  # oltre (CJK completi) la conversione dura minuti: il font non si offre
 
 
 class FaceInfo(NamedTuple):
@@ -162,19 +165,22 @@ class Face(NamedTuple):
     locked: bool  # fsType: licenza che vieta l'incorporamento
     license: str
     url: str
+    cff: bool = False
 
 
 def _faces(path: Path) -> list[Face]:
-    """Facce utilizzabili di un file: TrueType (glyf) con cmap Unicode. `locked` segnala la licenza che vieta
-    l'incorporamento: chi chiama decide se escluderle. Esclusi i CFF/.otf (ReportLab non li incorpora)."""
+    """Facce utilizzabili di un file: TrueType (glyf) o OpenType CFF, con cmap Unicode. `locked` segnala la licenza
+    che vieta l'incorporamento: chi chiama decide se escluderle. I CFF2 (variabili) e i CFF enormi sono esclusi."""
     try:
-        faces = TTCollection(path, lazy=True).fonts if path.suffix.lower() == ".ttc" else [SfntFont(path, lazy=True)]
+        faces = TTCollection(path, lazy=True).fonts if path.suffix.lower() in (".ttc", ".otc") \
+            else [SfntFont(path, lazy=True)]
     except Exception:  # file danneggiati o formati non gestiti: si ignorano
         return []
     out = []
     try:
         for i, f in enumerate(faces):
-            if "glyf" not in f or "OS/2" not in f:
+            cff = "CFF " in f
+            if not (cff or "glyf" in f) or "OS/2" not in f or (cff and f["maxp"].numGlyphs > CFF_MAX_GLYPHS):
                 continue
             if not any(t.isUnicode() for t in f["cmap"].tables):
                 continue
@@ -185,7 +191,7 @@ def _faces(path: Path) -> list[Face]:
             italic = bool(os2.fsSelection & 0x01) or "italic" in (names.getDebugName(2) or "").lower() \
                 or "oblique" in (names.getDebugName(2) or "").lower()
             out.append(Face(name, i, family, bold, italic, bool(os2.fsType & FSTYPE_RESTRICTED),
-                            (names.getDebugName(13) or "").strip()[:600], (names.getDebugName(14) or "").strip()[:200]))
+                            (names.getDebugName(13) or "").strip()[:600], (names.getDebugName(14) or "").strip()[:200], cff))
     except Exception:
         return []
     finally:
@@ -270,10 +276,10 @@ def _index(signature: tuple) -> tuple[dict[str, FontRef], dict[str, FontRef], di
             if f.locked and RESTRICTED_DIR not in p.parents:  # solo quelli accettati dall'utente
                 continue
             if f.name not in faces:
-                faces[f.name] = FontRef(p, f.index)
+                faces[f.name] = FontRef(p, f.index, f.cff)
                 info[f.name] = FaceInfo(f.family, f.bold, f.italic, _source(p))
             if f.index == 0:
-                aliases.setdefault(p.stem, FontRef(p, 0))
+                aliases.setdefault(p.stem, FontRef(p, 0, f.cff))
     return faces, aliases, info
 
 
@@ -287,7 +293,7 @@ def _locked(signature: tuple) -> dict[str, tuple[FontRef, Face]]:
             continue
         for f in found:
             if f.locked and f.name not in present and f.name not in out:
-                out[f.name] = (FontRef(p, f.index), f)
+                out[f.name] = (FontRef(p, f.index, f.cff), f)
     return out
 
 
@@ -305,7 +311,7 @@ def accept_restricted_font(name: str) -> str:
         raise RenderError("Font non trovato tra quelli bloccati dalla licenza")
     ref, _ = found
     RESTRICTED_DIR.mkdir(parents=True, exist_ok=True)
-    target = RESTRICTED_DIR / f"{re.sub(r'[^A-Za-z0-9_.+-]', '', name)}.ttf"
+    target = RESTRICTED_DIR / f"{re.sub(r'[^A-Za-z0-9_.+-]', '', name)}{'.otf' if ref.cff else '.ttf'}"
     tmp = target.with_name(f".{target.name}.part")
     f = SfntFont(ref.path, fontNumber=ref.index, lazy=True)  # una sola faccia, anche se arriva da una .ttc
     try:
@@ -366,8 +372,11 @@ def upload_font(raw: bytes, filename: str) -> str:
         sfnt = SfntFont(io.BytesIO(raw))
     except Exception as e:
         raise RenderError("File font non valido") from e
-    if "glyf" not in sfnt:  # OTF/CFF: ReportLab non li incorpora
-        raise RenderError("Serve un font TrueType (.ttf); i .otf CFF non sono supportati")
+    cff = "CFF " in sfnt
+    if not (cff or "glyf" in sfnt) or "OS/2" not in sfnt:  # CFF2 e bitmap non sono utilizzabili
+        raise RenderError("Serve un font TrueType o OpenType CFF (.ttf, .otf)")
+    if cff and sfnt["maxp"].numGlyphs > CFF_MAX_GLYPHS:
+        raise RenderError("Font troppo complesso (oltre 30.000 glifi)")
     if sfnt["OS/2"].fsType & FSTYPE_RESTRICTED:
         raise RenderError("La licenza del font non ne consente l'incorporamento")
     stem = re.sub(r"[^A-Za-z0-9_-]", "", Path(filename).stem)[:60] or "Font"
@@ -378,7 +387,7 @@ def upload_font(raw: bytes, filename: str) -> str:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     tmp = UPLOAD_DIR / f".{stem}.part"
     tmp.write_bytes(raw)
-    tmp.replace(UPLOAD_DIR / f"{stem}.ttf")
+    tmp.replace(UPLOAD_DIR / f"{stem}{'.otf' if cff else '.ttf'}")
     global _SIG
     _SIG = (0.0, (), ())  # il nuovo font è subito disponibile
     return name
@@ -393,13 +402,70 @@ def _ink(style: Style, cmyk: CMYK | None = None, spot: bool = True):
         else CMYKColor(c, m, y, k)
 
 
+FONT_CACHE = Path(os.environ.get("FONT_CACHE_DIR") or UPLOAD_DIR.parent / "fonts-cache")
+
+
+def cff_to_truetype(font: SfntFont) -> None:
+    """Sostituisce i contorni CFF (cubici) con contorni TrueType (quadratici, errore max 1/1000 em): ReportLab
+    incorpora solo TrueType. Metriche, cmap, kerning e nomi restano quelli del font."""
+    from fontTools.pens.cu2quPen import Cu2QuPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import newTable
+
+    order, gs = font.getGlyphOrder(), font.getGlyphSet()
+    upem = font["head"].unitsPerEm
+    glyphs = {}
+    for name in order:
+        pen = TTGlyphPen(gs)
+        gs[name].draw(Cu2QuPen(pen, max_err=upem / 1000, reverse_direction=True))
+        glyphs[name] = pen.glyph()
+    glyf = newTable("glyf")
+    glyf.glyphOrder, glyf.glyphs = order, glyphs
+    font["loca"], font["glyf"] = newTable("loca"), glyf
+    for tag in ("CFF ", "VORG"):
+        if tag in font:
+            del font[tag]
+    font.sfntVersion = "\000\001\000\000"
+    maxp = font["maxp"]
+    maxp.tableVersion = 0x00010000
+    maxp.maxZones, maxp.maxTwilightPoints, maxp.maxStorage, maxp.maxFunctionDefs = 1, 0, 0, 0
+    maxp.maxInstructionDefs, maxp.maxStackElements, maxp.maxSizeOfInstructions = 0, 0, 0
+    maxp.maxComponentElements = max((len(g.components) if g.isComposite() else 0) for g in glyphs.values())
+    maxp.maxPoints = maxp.maxContours = maxp.maxCompositePoints = maxp.maxCompositeContours = maxp.maxComponentDepth = 0
+    font["head"].glyphDataFormat = 0
+    font["post"].formatType = 2.0
+    font["post"].extraNames, font["post"].mapping = [], {}
+    font["post"].glyphOrder = order
+
+
+def _truetype(ref: FontRef) -> tuple[Path, int]:
+    """File TrueType per ReportLab: quello originale, o per i CFF una copia convertita (una volta, poi dalla cache)."""
+    if not ref.cff:
+        return ref.path, ref.index
+    st = ref.path.stat()
+    key = hashlib.sha1(f"{ref.path}|{ref.index}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:20]
+    target = FONT_CACHE / f"{key}.ttf"
+    if not target.exists():
+        font = SfntFont(ref.path, fontNumber=ref.index)  # intero: la conversione legge ogni glifo
+        try:
+            cff_to_truetype(font)
+            FONT_CACHE.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(f".{key}.part")
+            font.save(tmp)
+            tmp.replace(target)
+        finally:
+            font.close()
+    return target, 0
+
+
 def _font(name: str) -> str:
     if name not in pdfmetrics.getRegisteredFontNames():
         ref = fonts().get(name)
         if not ref:
             raise RenderError(f"Font non disponibile: {name}")
         try:
-            pdfmetrics.registerFont(TTFont(name, str(ref.path), subfontIndex=ref.index))
+            path, index = _truetype(ref)
+            pdfmetrics.registerFont(TTFont(name, str(path), subfontIndex=index))
         except Exception as e:  # tabelle che ReportLab non sa leggere
             raise RenderError(f"Font non utilizzabile: {name}") from e
     return name

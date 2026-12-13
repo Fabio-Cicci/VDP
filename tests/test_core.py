@@ -744,3 +744,62 @@ def test_font_index_cache_and_os_fonts(tmp_path, monkeypatch):
     engine.font_names()
     assert calls == [1, 1]                                 # ...e di nuovo solo su richiesta
     assert "Tinos-Bold" not in engine.font_names()
+
+
+def _cff_font(path):
+    """OpenType CFF minimo (A e B con curve cubiche), costruito con fontTools."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.t2CharStringPen import T2CharStringPen
+
+    def glyph(w):
+        pen = T2CharStringPen(w, None)
+        pen.moveTo((50, 0)); pen.curveTo((50, 400), (450, 700), (500, 0)); pen.closePath()
+        return pen.getCharString()
+
+    order = [".notdef", "A", "B"]
+    fb = FontBuilder(1000, isTTF=False)
+    fb.setupGlyphOrder(order)
+    fb.setupCharacterMap({65: "A", 66: "B"})
+    fb.setupCFF("ProvaCFF-Regular", {"FullName": "Prova CFF"}, {g: glyph(600) for g in order}, {})
+    fb.setupHorizontalMetrics({g: (600, 50) for g in order})
+    fb.setupHorizontalHeader(ascent=800, descent=-200)
+    fb.setupNameTable({"familyName": "Prova CFF", "styleName": "Regular", "psName": "ProvaCFF-Regular"})
+    fb.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    fb.setupPost()
+    fb.save(path)
+
+
+def test_opentype_cff_font(tmp_path, monkeypatch):
+    """Font OpenType CFF: nei menu, convertito in TrueType per l'incorporamento, caricabile dall'utente."""
+    from fontTools.ttLib import TTFont
+
+    sysdir = tmp_path / "sys"
+    sysdir.mkdir()
+    _cff_font(sysdir / "ProvaCFF.otf")
+    monkeypatch.setenv("FONT_INDEX_DB", str(tmp_path / "idx.sqlite3"))
+    monkeypatch.setattr(engine, "FONT_DIRS", [engine.OFL_DIR, sysdir])
+    monkeypatch.setattr(engine, "FONT_CACHE", tmp_path / "cache")
+    monkeypatch.setattr(engine, "UPLOAD_DIR", tmp_path / "up")
+    engine._SIG = (0.0, (), ())
+    assert "ProvaCFF-Regular" in engine.font_names()
+    ref = engine.fonts()["ProvaCFF-Regular"]
+    assert ref.cff and ref.path.suffix == ".otf"
+
+    assert engine._font("ProvaCFF-Regular") == "ProvaCFF-Regular"
+    converted = next((tmp_path / "cache").glob("*.ttf"))
+    f = TTFont(converted)
+    assert "glyf" in f and "CFF " not in f and f.getGlyphOrder() == [".notdef", "A", "B"]
+
+    out = tmp_path / "cff.pdf"
+    c = canvas.Canvas(str(out), initialFontName=engine._font("DejaVuSans"))
+    c.setFont("ProvaCFF-Regular", 20); c.drawString(50, 700, "AB"); c.save()
+    rows = {r["name"]: r["embedded"] for r in engine.check_fonts(out)}
+    assert rows["ProvaCFF-Regular"] is True
+
+    shutil_font = (sysdir / "ProvaCFF.otf").read_bytes()
+    with pytest.raises(engine.RenderError):                # già presente
+        engine.upload_font(shutil_font, "Altro.otf")
+    (sysdir / "ProvaCFF.otf").unlink()
+    engine._SIG = (0.0, (), ())
+    assert engine.upload_font(shutil_font, "Mio.otf") == "ProvaCFF-Regular"
+    assert (tmp_path / "up" / "Mio.otf").exists()

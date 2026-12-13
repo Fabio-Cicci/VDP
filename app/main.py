@@ -393,10 +393,11 @@ async def font_file(request):
     if not ref:
         fail("Font non trovato", 404)
     headers = {"Cache-Control": "private, max-age=86400"}
-    if ref.path.suffix.lower() == ".ttf":
-        return FileResponse(ref.path, media_type="font/ttf", headers=headers)
+    kind = "font/otf" if ref.cff else "font/ttf"
+    if ref.path.suffix.lower() in (".ttf", ".otf"):
+        return FileResponse(ref.path, media_type=kind, headers=headers)
 
-    def single():  # una faccia di una collezione .ttc
+    def single():  # una faccia di una collezione .ttc/.otc
         from fontTools.ttLib import TTFont as FT
         buf = io.BytesIO()
         f = FT(ref.path, fontNumber=ref.index, lazy=True)
@@ -406,7 +407,7 @@ async def font_file(request):
             f.close()
         return buf.getvalue()
 
-    return Response(await run_in_threadpool(single), media_type="font/ttf", headers=headers)
+    return Response(await run_in_threadpool(single), media_type=kind, headers=headers)
 
 
 @private
