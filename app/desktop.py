@@ -57,7 +57,7 @@ def start_backend() -> tuple[int, str]:
         "SECURE_COOKIE": "0",  # http://127.0.0.1: i cookie Secure non sono accettati dalle webview
     })
     # importati dopo aver impostato l'ambiente: i moduli leggono la configurazione all'import
-    from . import worker
+    from . import engine, worker
     from .main import app
 
     threading.Thread(target=uvicorn.run, kwargs={"app": app, "host": "127.0.0.1", "port": port,
@@ -65,6 +65,7 @@ def start_backend() -> tuple[int, str]:
                      daemon=True).start()
     threading.Thread(target=worker.main, daemon=True).start()
     _wait(port)
+    threading.Thread(target=engine.warm_fonts, daemon=True).start()
     threading.Thread(target=dl.refresh, daemon=True).start()  # rinnovo del token, se c'è rete
     return port, token
 

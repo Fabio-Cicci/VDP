@@ -695,3 +695,40 @@ def test_export_split_by_pages(tmp_path):
     whole = desktop.split_pdf(str(src), tmp_path, "intero", 0)
     assert [p.name for p in whole] == ["intero.pdf"] and len(Pdf.open(whole[0]).pages) == 25
     assert desktop._stem("../a/b:c.PDF") == "b_c"
+
+
+def test_font_index_cache_and_os_fonts(tmp_path, monkeypatch):
+    """Cache persistente (rilegge solo i file nuovi), font attivi fuori dalle cartelle standard, file rimossi."""
+    import shutil
+    from pathlib import Path
+
+    from app import fontindex
+
+    sysdir, active = tmp_path / "sys", tmp_path / "attivi"
+    sysdir.mkdir(), active.mkdir()
+    ofl = Path(engine.OFL_DIR)
+    shutil.copy(ofl / "Arimo-Regular.ttf", sysdir)
+    shutil.copy(ofl / "Tinos-Bold.ttf", active)           # attivato da un gestore di font, fuori dalle cartelle
+    monkeypatch.setenv("FONT_INDEX_DB", str(tmp_path / "idx.sqlite3"))
+    monkeypatch.setattr(engine, "FONT_DIRS", [sysdir])
+    monkeypatch.setattr(engine, "system_font_dirs", lambda: [sysdir])
+    monkeypatch.setattr(fontindex, "os_font_files", lambda ttl=15.0: [active / "Tinos-Bold.ttf", sysdir / "Arimo-Regular.ttf"])
+    engine._SIG = (0.0, (), ())
+    assert engine.font_names() == ["Arimo-Regular", "Tinos-Bold"]
+    assert engine.font_info()["Tinos-Bold"]["source"] == "system"
+
+    parsed = []
+    real = engine._faces
+    monkeypatch.setattr(engine, "_faces", lambda p: parsed.append(p) or real(p))
+    engine._scan.cache_clear(); engine._index.cache_clear(); engine._locked.cache_clear()
+    assert engine.font_names() == ["Arimo-Regular", "Tinos-Bold"]
+    assert parsed == []                                    # tutto dalla cache su disco
+
+    shutil.copy(ofl / "Cousine-Regular.ttf", sysdir)       # nuovo file: solo questo viene letto
+    engine._SIG = (0.0, (), ())
+    assert "Cousine-Regular" in engine.font_names() and [p.name for p in parsed] == ["Cousine-Regular.ttf"]
+
+    (active / "Tinos-Bold.ttf").unlink()                   # font disattivato: esce da menu e cache
+    monkeypatch.setattr(fontindex, "os_font_files", lambda ttl=15.0: [sysdir / "Arimo-Regular.ttf"])
+    engine._SIG = (0.0, (), ())
+    assert "Tinos-Bold" not in engine.font_names()

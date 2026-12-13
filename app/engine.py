@@ -24,7 +24,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from . import fontsub
+from . import fontindex, fontsub
 
 MM = 72 / 25.4
 STATE_DEFAULTS["fontName"] = "DejaVuSans"  # il default Times-Roman non verrebbe incorporato
@@ -208,12 +208,48 @@ def _dirs_signature() -> tuple:
     for d in FONT_DIRS:
         if d.is_dir():
             sig.extend((str(x), x.stat().st_mtime_ns) for x in [d, *(y for y in d.rglob("*") if y.is_dir())])
+    if _scans_system():  # font attivi nel sistema (elenco memorizzato 15 s): un cambio rifà l'indice
+        sig.append(hash(tuple(map(str, fontindex.os_font_files()))))
     _SIG = (time.monotonic(), dirs, tuple(sig))
     return _SIG[2]
 
 
-def _source(d: Path) -> str:
-    return "program" if d == OFL_DIR else "uploaded" if d == UPLOAD_DIR else "accepted" if d == RESTRICTED_DIR else "system"
+def warm_fonts() -> None:
+    """Costruisce l'indice in anticipo (all'avvio dell'app), così la prima apertura dei menu è immediata."""
+    try:
+        font_names()
+    except Exception:
+        pass
+
+
+def _source(p: Path) -> str:
+    return "program" if OFL_DIR in p.parents else "uploaded" if UPLOAD_DIR in p.parents \
+        else "accepted" if RESTRICTED_DIR in p.parents else "system"
+
+
+_faces_cache = fontindex.FaceCache(lambda: os.environ.get("FONT_INDEX_DB") or UPLOAD_DIR.parent / "font-index.sqlite3")
+
+
+def _scans_system() -> bool:
+    return any(d in FONT_DIRS for d in system_font_dirs())
+
+
+def _candidates() -> list[Path]:
+    """File di font in ordine di priorità: cartelle configurate e, per il computer, i font attivi nel sistema."""
+    files = [p for d in FONT_DIRS if d.is_dir() for p in sorted(d.rglob("*"))
+             if p.suffix.lower() in FONT_EXT and p.is_file()]
+    if _scans_system():  # attivati da Font Book, Adobe Fonts o altri gestori: fuori dalle cartelle standard
+        known, own = set(files), (OFL_DIR, UPLOAD_DIR, RESTRICTED_DIR)
+        files += [p for p in fontindex.os_font_files()
+                  if p.suffix.lower() in FONT_EXT and p not in known and not any(o in p.parents for o in own)]
+    return files
+
+
+@lru_cache(maxsize=2)
+def _scan(signature: tuple) -> list[tuple[Path, list[Face]]]:
+    """Facce di ogni file candidato; la cache su disco evita di rileggere i file già visti."""
+    with _faces_cache.session() as cache:
+        return [(p, [Face(*f) for f in cache.get(p, _faces)]) for p in _candidates()]
 
 
 @lru_cache(maxsize=2)
@@ -222,19 +258,15 @@ def _index(signature: tuple) -> tuple[dict[str, FontRef], dict[str, FontRef], di
     faces: dict[str, FontRef] = {}
     aliases: dict[str, FontRef] = {}
     info: dict[str, FaceInfo] = {}
-    for d in FONT_DIRS:
-        if not d.is_dir():
-            continue
-        for p in sorted(d.rglob("*")):
-            if p.suffix.lower() in FONT_EXT and p.is_file():
-                for f in _faces(p):
-                    if f.locked and d != RESTRICTED_DIR:  # solo quelli accettati dall'utente
-                        continue
-                    if f.name not in faces:
-                        faces[f.name] = FontRef(p, f.index)
-                        info[f.name] = FaceInfo(f.family, f.bold, f.italic, _source(d))
-                    if f.index == 0:
-                        aliases.setdefault(p.stem, FontRef(p, 0))
+    for p, found in _scan(signature):
+        for f in found:
+            if f.locked and RESTRICTED_DIR not in p.parents:  # solo quelli accettati dall'utente
+                continue
+            if f.name not in faces:
+                faces[f.name] = FontRef(p, f.index)
+                info[f.name] = FaceInfo(f.family, f.bold, f.italic, _source(p))
+            if f.index == 0:
+                aliases.setdefault(p.stem, FontRef(p, 0))
     return faces, aliases, info
 
 
@@ -242,16 +274,13 @@ def _index(signature: tuple) -> tuple[dict[str, FontRef], dict[str, FontRef], di
 def _locked(signature: tuple) -> dict[str, tuple[FontRef, Face]]:
     """Font del computer compatibili ma esclusi dai menu per la licenza, per nome PostScript."""
     present = _index(signature)[0]
-    skip = {OFL_DIR, UPLOAD_DIR, RESTRICTED_DIR}
     out: dict[str, tuple[FontRef, Face]] = {}
-    for d in FONT_DIRS:
-        if d in skip or not d.is_dir():
+    for p, found in _scan(signature):
+        if _source(p) != "system":
             continue
-        for p in sorted(d.rglob("*")):
-            if p.suffix.lower() in FONT_EXT and p.is_file():
-                for f in _faces(p):
-                    if f.locked and f.name not in present and f.name not in out:
-                        out[f.name] = (FontRef(p, f.index), f)
+        for f in found:
+            if f.locked and f.name not in present and f.name not in out:
+                out[f.name] = (FontRef(p, f.index), f)
     return out
 
 
