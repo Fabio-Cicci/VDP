@@ -208,10 +208,17 @@ def _dirs_signature() -> tuple:
     for d in FONT_DIRS:
         if d.is_dir():
             sig.extend((str(x), x.stat().st_mtime_ns) for x in [d, *(y for y in d.rglob("*") if y.is_dir())])
-    if _scans_system():  # font attivi nel sistema (elenco memorizzato 15 s): un cambio rifà l'indice
+    if _scans_system():  # font attivi nel sistema, riletti solo con refresh_fonts()
         sig.append(hash(tuple(map(str, fontindex.os_font_files()))))
     _SIG = (time.monotonic(), dirs, tuple(sig))
     return _SIG[2]
+
+
+def refresh_fonts() -> None:
+    """Rilegge i font attivi e le cartelle: da chiamare su richiesta dell'utente (apertura di «Scegli font»)."""
+    global _SIG
+    fontindex.forget_os_files()
+    _SIG = (0.0, (), ())
 
 
 def warm_fonts() -> None:

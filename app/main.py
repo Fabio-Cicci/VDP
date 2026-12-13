@@ -428,6 +428,15 @@ async def font_upload(request):
 
 
 @private
+async def font_refresh(request):
+    """Rilegge i font attivi del computer (attivati o disattivati dopo l'avvio) e restituisce l'elenco."""
+    def run():
+        engine.refresh_fonts()
+        return {"fonts": engine.font_names(), "font_info": engine.font_info()}
+    return JSONResponse(await run_in_threadpool(run))
+
+
+@private
 async def font_restricted(request):
     """GET: font del computer bloccati dalla licenza. POST {name, accept}: li rende disponibili dopo l'avviso."""
     if request.method == "GET":
@@ -781,6 +790,7 @@ app = Starlette(
         Route("/api/icc", icc_profiles, methods=["GET", "POST", "DELETE"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/fonts/file", font_file),
+        Route("/api/fonts/refresh", font_refresh, methods=["POST"]),
         Route("/api/fonts/restricted", font_restricted, methods=["GET", "POST"]),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
         Route("/api/license/refresh", license_server.refresh, methods=["POST"]),

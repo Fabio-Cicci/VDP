@@ -712,7 +712,7 @@ def test_font_index_cache_and_os_fonts(tmp_path, monkeypatch):
     monkeypatch.setenv("FONT_INDEX_DB", str(tmp_path / "idx.sqlite3"))
     monkeypatch.setattr(engine, "FONT_DIRS", [sysdir])
     monkeypatch.setattr(engine, "system_font_dirs", lambda: [sysdir])
-    monkeypatch.setattr(fontindex, "os_font_files", lambda ttl=15.0: [active / "Tinos-Bold.ttf", sysdir / "Arimo-Regular.ttf"])
+    monkeypatch.setattr(fontindex, "os_font_files", lambda: [active / "Tinos-Bold.ttf", sysdir / "Arimo-Regular.ttf"])
     engine._SIG = (0.0, (), ())
     assert engine.font_names() == ["Arimo-Regular", "Tinos-Bold"]
     assert engine.font_info()["Tinos-Bold"]["source"] == "system"
@@ -729,6 +729,18 @@ def test_font_index_cache_and_os_fonts(tmp_path, monkeypatch):
     assert "Cousine-Regular" in engine.font_names() and [p.name for p in parsed] == ["Cousine-Regular.ttf"]
 
     (active / "Tinos-Bold.ttf").unlink()                   # font disattivato: esce da menu e cache
-    monkeypatch.setattr(fontindex, "os_font_files", lambda ttl=15.0: [sysdir / "Arimo-Regular.ttf"])
+    monkeypatch.undo()
+    monkeypatch.setenv("FONT_INDEX_DB", str(tmp_path / "idx.sqlite3"))
+    monkeypatch.setattr(engine, "FONT_DIRS", [sysdir])
+    monkeypatch.setattr(engine, "system_font_dirs", lambda: [sysdir])
+    calls = []
+    monkeypatch.setattr(fontindex, "_linux", lambda: calls.append(1) or [sysdir / "Arimo-Regular.ttf"])
+    monkeypatch.setattr(fontindex.sys, "platform", "linux")
+    fontindex.forget_os_files()
     engine._SIG = (0.0, (), ())
+    engine.font_names(); engine.font_names()
+    assert calls == [1]                                    # l'elenco del sistema si legge una sola volta...
+    engine.refresh_fonts()
+    engine.font_names()
+    assert calls == [1, 1]                                 # ...e di nuovo solo su richiesta
     assert "Tinos-Bold" not in engine.font_names()

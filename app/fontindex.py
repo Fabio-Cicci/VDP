@@ -60,28 +60,29 @@ def _linux() -> list[Path]:
         return []
 
 
-_os_cache: tuple[float, list[Path]] = (0.0, [])
+_os_cache: list[Path] | None = None
 _os_lock = threading.Lock()
 
 
-def os_font_files(ttl: float = 15.0) -> list[Path]:
-    """File dei font attivi, compresi quelli attivati da Font Book, Adobe Fonts o gestori di font. Memorizzato per `ttl` s."""
+def os_font_files() -> list[Path]:
+    """File dei font attivi, compresi quelli attivati da Font Book, Adobe Fonts o gestori di font.
+    L'elenco si legge una volta; per aggiornarlo si chiama forget_os_files() (rilettura su richiesta)."""
     global _os_cache
     with _os_lock:
-        if time.monotonic() - _os_cache[0] > ttl or not _os_cache[0]:
+        if _os_cache is None:
             probe = _macos if sys.platform == "darwin" else _windows if sys.platform == "win32" else _linux
             try:
-                files = sorted({p for p in probe() if p.is_file()})
+                _os_cache = sorted({p for p in probe() if p.is_file()})
             except Exception:
                 log.warning("elenco font del sistema non disponibile", exc_info=True)
-                files = []
-            _os_cache = (time.monotonic(), files)
-        return _os_cache[1]
+                _os_cache = []
+        return _os_cache
 
 
 def forget_os_files() -> None:
     global _os_cache
-    _os_cache = (0.0, [])
+    with _os_lock:
+        _os_cache = None
 
 
 # ---- cache persistente --------------------------------------------------------

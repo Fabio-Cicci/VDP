@@ -35,12 +35,21 @@ function fontRows(current) {
 }
 function finishFont(name) { const r = fontResolve; fontResolve = null; fontdlg.close(); r?.(name); }
 
+async function refreshFonts(current) {
+  let r;
+  try { r = await api("fonts/refresh", {}, "POST"); } catch { return; }
+  if (r.fonts.length === state.me.fonts.length && r.fonts.every((n, i) => n === state.me.fonts[i])) return;
+  Object.assign(state.me, { fonts: r.fonts, font_info: r.font_info });
+  if (fontdlg.open) fontRows(current);
+}
+
 // restituisce il nome scelto, o null se si annulla
 function chooseFont(current) {
   $("#fontsearch").value = "";
   fontRows(current);
   fontdlg.showModal();
   fontdlg.querySelector(".frow.on")?.scrollIntoView({ block: "center" });
+  refreshFonts(current); // font attivati dopo l'avvio: l'elenco si aggiorna da solo, senza bloccare la finestra
   return new Promise(resolve => { fontResolve = resolve; });
 }
 fontdlg.addEventListener("close", () => { const r = fontResolve; fontResolve = null; r?.(null); });
