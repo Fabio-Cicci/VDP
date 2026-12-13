@@ -3,6 +3,7 @@ import subprocess
 import zipfile
 
 import pdfplumber
+from pikepdf import Pdf
 import pytest
 from pikepdf import Array, Encryption, Name, Pdf
 from openpyxl import Workbook
@@ -786,15 +787,27 @@ def test_opentype_cff_font(tmp_path, monkeypatch):
     assert ref.cff and ref.path.suffix == ".otf"
 
     assert engine._font("ProvaCFF-Regular") == "ProvaCFF-Regular"
-    converted = next((tmp_path / "cache").glob("*.ttf"))
-    f = TTFont(converted)
+    proxy = next((tmp_path / "cache").glob("*.proxy.ttf"))   # impaginazione: metriche e cmap, nessun contorno
+    f = TTFont(proxy)
     assert "glyf" in f and "CFF " not in f and f.getGlyphOrder() == [".notdef", "A", "B"]
+    assert all(g.numberOfContours == 0 for g in f["glyf"].glyphs.values())
+    assert engine.NATIVE_CFF["ProvaCFF-Regular"].suffix == ".otf"
 
     out = tmp_path / "cff.pdf"
-    c = canvas.Canvas(str(out), initialFontName=engine._font("DejaVuSans"))
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, initialFontName=engine._font("DejaVuSans"))
     c.setFont("ProvaCFF-Regular", 20); c.drawString(50, 700, "AB"); c.save()
+    buf.seek(0)
+    with Pdf.open(buf) as pdf:
+        engine.embed_cff(pdf)                              # sottoinsieme TrueType -> sottoinsieme CFF originale
+        pdf.save(out)
+    with Pdf.open(out) as pdf:
+        font = next(v for v in pdf.pages[0].Resources.Font.values() if "ProvaCFF" in str(v.BaseFont))
+        assert font.Subtype == "/Type1" and font.FontDescriptor.FontFile3.Subtype == "/Type1C"
+        assert "/FontFile2" not in font.FontDescriptor
     rows = {r["name"]: r["embedded"] for r in engine.check_fonts(out)}
     assert rows["ProvaCFF-Regular"] is True
+    assert "AB" in subprocess.run(["pdftotext", str(out), "-"], capture_output=True, text=True).stdout
 
     shutil_font = (sysdir / "ProvaCFF.otf").read_bytes()
     with pytest.raises(engine.RenderError):                # già presente
@@ -803,3 +816,11 @@ def test_opentype_cff_font(tmp_path, monkeypatch):
     engine._SIG = (0.0, (), ())
     assert engine.upload_font(shutil_font, "Mio.otf") == "ProvaCFF-Regular"
     assert (tmp_path / "up" / "Mio.otf").exists()
+
+
+def test_face_for_prefers_base_weight(monkeypatch):
+    """Con più pesi per stile (Thin, Light, Regular...) il ripiego sceglie quello base, non l'ultimo in ordine alfabetico."""
+    info = {n: engine.FaceInfo("Fam", b, i, "system") for n, b, i in [
+        ("Fam-Bold", True, False), ("Fam-Regular", False, False), ("Fam-Thin", False, False), ("Fam-Light", False, False)]}
+    monkeypatch.setattr(engine, "_index", lambda sig: ({}, {}, info))
+    assert engine.face_for("Fam-Bold", False, False) == ("Fam-Regular", True)

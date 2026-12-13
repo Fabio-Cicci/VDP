@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from reportlab.lib.colors import CMYKColor
 from reportlab.pdfgen import canvas
 
-from .engine import MM, RenderError, _font
+from .engine import MM, RenderError, _font, embed_cff
 
 MAX_PAGES = 20_000
 
@@ -309,6 +309,7 @@ class Builder:
         c.save()
         buf.seek(0)
         pdf = Pdf.open(buf)
+        embed_cff(pdf)
         self.keep.append(pdf)
         for i, p in zip(wanted, pdf.pages):
             self.stamps[i] = self.out.copy_foreign(pdf.make_indirect(p.as_form_xobject()))

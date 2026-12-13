@@ -25,7 +25,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from . import fontindex, fontsub
+from . import cffembed, fontindex, fontsub
 
 MM = 72 / 25.4
 STATE_DEFAULTS["fontName"] = "DejaVuSans"  # il default Times-Roman non verrebbe incorporato
@@ -343,6 +343,9 @@ def font_info() -> dict[str, dict]:
     return {n: i._asdict() for n, i in _index(_dirs_signature())[2].items()}
 
 
+BASE_STYLE = re.compile(r"-(Regular|Italic|Oblique|Bold|BoldItalic|BoldOblique)$")
+
+
 def face_for(name: str, bold: bool, italic: bool) -> tuple[str, bool]:
     """Faccia della stessa famiglia con lo stile richiesto. Se manca: la più vicina e False (avviso)."""
     _, _, info = _index(_dirs_signature())
@@ -351,7 +354,11 @@ def face_for(name: str, bold: bool, italic: bool) -> tuple[str, bool]:
         return name, not (bold or italic)
     if (base.bold, base.italic) == (bold, italic):
         return name, True
-    siblings = {(i.bold, i.italic): n for n, i in sorted(info.items()) if i.family == base.family}
+    siblings: dict[tuple[bool, bool], str] = {}
+    for n, i in sorted(info.items()):  # tra più pesi con lo stesso stile (Thin, Light, Medium...) vale quello base
+        key = (i.bold, i.italic)
+        if i.family == base.family and (key not in siblings or BASE_STYLE.search(n)):
+            siblings[key] = n
     if (bold, italic) in siblings:
         return siblings[bold, italic], True
     for key in ((bold, False), (False, italic), (False, False)):  # prima il grassetto, poi il corsivo
@@ -402,60 +409,38 @@ def _ink(style: Style, cmyk: CMYK | None = None, spot: bool = True):
         else CMYKColor(c, m, y, k)
 
 
+NATIVE_CFF: dict[str, Path] = {}  # nome del font -> OpenType preparato, per i CFF con proxy vuoto
 FONT_CACHE = Path(os.environ.get("FONT_CACHE_DIR") or UPLOAD_DIR.parent / "fonts-cache")
 
 
-def cff_to_truetype(font: SfntFont) -> None:
-    """Sostituisce i contorni CFF (cubici) con contorni TrueType (quadratici, errore max 1/1000 em): ReportLab
-    incorpora solo TrueType. Metriche, cmap, kerning e nomi restano quelli del font."""
-    from fontTools.pens.cu2quPen import Cu2QuPen
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    from fontTools.ttLib import newTable
-
-    order, gs = font.getGlyphOrder(), font.getGlyphSet()
-    upem = font["head"].unitsPerEm
-    glyphs = {}
-    for name in order:
-        pen = TTGlyphPen(gs)
-        gs[name].draw(Cu2QuPen(pen, max_err=upem / 1000, reverse_direction=True))
-        glyphs[name] = pen.glyph()
-    glyf = newTable("glyf")
-    glyf.glyphOrder, glyf.glyphs = order, glyphs
-    font["loca"], font["glyf"] = newTable("loca"), glyf
-    for tag in ("CFF ", "VORG"):
-        if tag in font:
-            del font[tag]
-    font.sfntVersion = "\000\001\000\000"
-    maxp = font["maxp"]
-    maxp.tableVersion = 0x00010000
-    maxp.maxZones, maxp.maxTwilightPoints, maxp.maxStorage, maxp.maxFunctionDefs = 1, 0, 0, 0
-    maxp.maxInstructionDefs, maxp.maxStackElements, maxp.maxSizeOfInstructions = 0, 0, 0
-    maxp.maxComponentElements = max((len(g.components) if g.isComposite() else 0) for g in glyphs.values())
-    maxp.maxPoints = maxp.maxContours = maxp.maxCompositePoints = maxp.maxCompositeContours = maxp.maxComponentDepth = 0
-    font["head"].glyphDataFormat = 0
-    font["post"].formatType = 2.0
-    font["post"].extraNames, font["post"].mapping = [], {}
-    font["post"].glyphOrder = order
-
-
-def _truetype(ref: FontRef) -> tuple[Path, int]:
-    """File TrueType per ReportLab: quello originale, o per i CFF una copia convertita (una volta, poi dalla cache)."""
+def _truetype(ref: FontRef, name: str = "") -> tuple[Path, int]:
+    """File TrueType per ReportLab: l'originale, o per i CFF una copia in cache (una volta sola). Un CFF incorporabile
+    com'è ha un proxy senza contorni e si registra in NATIVE_CFF (vedi cffembed); gli altri una conversione completa."""
     if not ref.cff:
         return ref.path, ref.index
     st = ref.path.stat()
     key = hashlib.sha1(f"{ref.path}|{ref.index}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:20]
-    target = FONT_CACHE / f"{key}.ttf"
-    if not target.exists():
-        font = SfntFont(ref.path, fontNumber=ref.index)  # intero: la conversione legge ogni glifo
-        try:
-            cff_to_truetype(font)
-            FONT_CACHE.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_name(f".{key}.part")
-            font.save(tmp)
-            tmp.replace(target)
-        finally:
-            font.close()
-    return target, 0
+    otf, proxy, full = (FONT_CACHE / f"{key}{ext}" for ext in (".otf", ".proxy.ttf", ".ttf"))
+    FONT_CACHE.mkdir(parents=True, exist_ok=True)
+    if not full.exists() and not (otf.exists() and proxy.exists()):
+        if not cffembed.prepare(ref.path, ref.index, otf, proxy):
+            font = SfntFont(ref.path, fontNumber=ref.index)  # intero: la conversione legge ogni glifo
+            try:
+                cffembed.to_truetype(font, outlines=True)
+                tmp = full.with_name(f".{key}.part")
+                font.save(tmp)
+                tmp.replace(full)
+            finally:
+                font.close()
+    if otf.exists() and proxy.exists():
+        NATIVE_CFF[name] = otf
+        return proxy, 0
+    return full, 0
+
+
+def embed_cff(pdf: Pdf) -> None:
+    """Da chiamare sui PDF scritti da ReportLab prima di usarli: i font CFF passano ai contorni originali."""
+    cffembed.upgrade_fonts(pdf, NATIVE_CFF)
 
 
 def _font(name: str) -> str:
@@ -464,7 +449,7 @@ def _font(name: str) -> str:
         if not ref:
             raise RenderError(f"Font non disponibile: {name}")
         try:
-            path, index = _truetype(ref)
+            path, index = _truetype(ref, name)
             pdfmetrics.registerFont(TTFont(name, str(path), subfontIndex=index))
         except Exception as e:  # tabelle che ReportLab non sa leggere
             raise RenderError(f"Font non utilizzabile: {name}") from e
@@ -1043,6 +1028,7 @@ def render(template: Path, spec: Spec, columns: list[str], rows: list[list[str]]
             c.save()
             buf.seek(0)
             overlay = Pdf.open(buf)
+            embed_cff(overlay)
             keep.append(overlay)
             for i, ov_page in enumerate(overlay.pages):
                 boxes, rotate = geometry[i % n_pages]
