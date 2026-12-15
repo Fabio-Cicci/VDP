@@ -285,6 +285,7 @@ $("#stage").ondrop = e => {
     counter: { start: 1, end: state.data?.meta.records, step: 1, repeat: 1, scope: "record" }, symbology: col?.symbology || "code128", show_text: true,
     overflow: "shrink", wrap: false, rotate: 0, fit: "contain", border: 0, module: 0, min_module: 0.25,
   };
+  fitHeight(el);
   state.elements.push(el);
   select1(el);
 };
@@ -295,8 +296,22 @@ function fitBox(text, pt) {
   const w = c.measureText(text).width * 25.4 / 96 * 1.1 + 2;
   return [Math.max(10, Math.ceil(w * 2) / 2), Math.round((pt * 1.2 * 25.4 / 72 + 1.5) * 10) / 10];
 }
+// altezza minima (mm) per non tagliare il contenuto: righe × corpo × interlinea, più un margine
+function minHeight(el) {
+  if (el.type === "image") return 5;
+  if (el.type === "barcode") return el.show_text === false ? 6 : 10;
+  const st = el.style || {}, lines = el.wrap ? (el.content || "").split("\n").length : 1;
+  return Math.round(((st.size || 11) * (st.leading || 1.2) * lines * 25.4 / 72 + 1) * 10) / 10;
+}
+// il riquadro troppo basso si adatta; true se è cambiato
+function fitHeight(el) {
+  const min = minHeight(el);
+  if (!el || el.box.h >= min) return false;
+  el.box.h = min;
+  return true;
+}
 function select1(el) { state.selected = el; draw(); props(); }
-function changed() { draw(); schedule(); }
+function changed() { if (state.selected && fitHeight(state.selected)) coords(); draw(); schedule(); }
 
 // valori predefiniti per gli oggetti di modelli e lavori salvati prima delle nuove proprietà
 function defaults(e) {
@@ -332,7 +347,7 @@ function draw() {
         if (resize) {
           const w = snap(from.x + Math.max(3, from.w + dx), 0, lines.xs) - from.x;
           const hh = snap(from.y + Math.max(3, from.h + dy), 0, lines.ys) - from.y;
-          Object.assign(el.box, { w: Math.max(3, round(w)), h: Math.max(3, round(hh)) });
+          Object.assign(el.box, { w: Math.max(3, round(w)), h: Math.max(minHeight(el), round(hh)) });
         } else Object.assign(el.box, { x: snap(round(from.x + dx), el.box.w, lines.xs), y: snap(round(from.y + dy), el.box.h, lines.ys) });
         place(d, el.box);
         coords();
@@ -472,6 +487,9 @@ function numField(i, unit = "") {
   const bump = dir => () => { dir > 0 ? i.stepUp() : i.stepDown(); i.dispatchEvent(new Event("change")); };
   up.onclick = bump(1); down.onclick = bump(-1);
   const wrap = h("span", { className: "numf" }, i, ...(unit ? [h("em", {}, unit)] : []), h("span", { className: "stp" }, up, down));
+  // larghezza = caratteri del valore più lungo previsto + 2 di abbondanza; l'unità resta sempre dopo il campo
+  const fit = () => wrap.style.setProperty("--n", Math.max(3, String(i.value).length, String(i.max || "").length, String(i.min || "").length) + 2);
+  fit(); i.addEventListener("input", fit); i.addEventListener("change", fit);
   return wrap;
 }
 function coords() {
@@ -673,12 +691,11 @@ function setPreview(on) {
   ui.preview = on;
   $("#preview").classList.toggle("on", on);
   $("#preview").setAttribute("aria-pressed", on);
+  $("#preview").title = on ? "Torna all'editor" : "Anteprima con i dati del record"; // stesso pulsante: la barra non cambia mai
   $("#layer").hidden = on; applyMagnet();
-  $("#edit").hidden = !on;
   if (on) previewRecord().catch(() => setPreview(false)); else showPage();
 }
 $("#preview").onclick = () => (state.view === "sheet" ? sheetView() : setPreview(!ui.preview));
-$("#edit").onclick = () => setPreview(false);
 const recValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
 Object.defineProperty($("#record"), "value", { get() { return recValue.get.call(this); }, set(v) { recValue.set.call(this, v); recShow(); } });
 const recTotal = () => state.data?.meta.records || 1;
